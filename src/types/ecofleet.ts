@@ -1,0 +1,107 @@
+export type EngineStatus = 'NORMAL' | 'WARNING' | 'CRITICAL';
+
+export type IntoxicationRisk = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export type FatigueIndicator = 'NORMAL' | 'MODERATE' | 'HIGH';
+
+export type DriverStatus = 'PASS' | 'REVIEW_REQUIRED' | 'FAIL';
+
+export type FuelClaimApproval =
+  | 'APPROVED'
+  | 'APPROVED_WITH_MAINTENANCE_ALERT'
+  | 'HOLD_FOR_SAFETY_REVIEW'
+  | 'REJECTED';
+
+export interface VehicleAnalysis {
+  smoke_opacity_percent: number;
+  engine_status: EngineStatus;
+  suspected_issue: string;
+  estimated_fuel_waste_thb_per_month: number;
+  potential_co2_reduction_kg_per_month: number;
+  recommended_action: string;
+}
+
+export interface DriverSobrietyAnalysis {
+  speech_clarity_score: number;
+  intoxication_risk: IntoxicationRisk;
+  fatigue_indicator: FatigueIndicator;
+  driver_status: DriverStatus;
+  notes: string;
+}
+
+export interface EcoFleetAnalysisResult {
+  claim_id: string;
+  timestamp: string;
+  vehicle_id: string;
+  driver_id: string;
+  vehicle_analysis: VehicleAnalysis;
+  driver_sobriety_analysis: DriverSobrietyAnalysis;
+  fuel_claim_approval: FuelClaimApproval;
+}
+
+export type AnalysisSource = 'GEMINI_API' | 'MOCK_SIMULATION';
+
+export interface FuelBillInput {
+  vehicle_id: string;
+  vehicle_model: string;
+  driver_id: string;
+  driver_name: string;
+  previous_odometer_km: number;
+  odometer_km: number;
+  fuel_liters: number;
+  fuel_cost_thb: number;
+}
+
+export interface FleetClaimRecord {
+  analysis: EcoFleetAnalysisResult;
+  vehicle_model: string;
+  driver_name: string;
+  odometer_km: number;
+  previous_odometer_km: number;
+  fuel_liters: number;
+  fuel_cost_thb: number;
+  fuel_efficiency_km_per_l: number;
+  analysis_source: AnalysisSource;
+  exhaust_file_name?: string;
+  driver_file_name?: string;
+  receipt_file_name?: string;
+  manager_reviewed?: boolean;
+}
+
+export interface MockScenarioPreset {
+  id: string;
+  label: string;
+  summary: string;
+  billInput: FuelBillInput;
+  exhaustSampleLabel: string;
+  driverSampleLabel: string;
+  simulatedTemplate: Omit<EcoFleetAnalysisResult, 'claim_id' | 'timestamp'>;
+}
+
+export interface VehicleSummary {
+  vehicle_id: string;
+  vehicle_model: string;
+  driver_id: string;
+  driver_name: string;
+  latest_claim: FleetClaimRecord;
+  history: FleetClaimRecord[];
+  total_claims: number;
+  avg_fuel_efficiency_km_per_l: number;
+}
+
+export interface FleetKpis {
+  totalVehicles: number;
+  normalCount: number;
+  warningCount: number;
+  criticalCount: number;
+  totalMonthlyWasteThb: number;
+  totalMonthlyCo2Kg: number;
+  attentionClaimsCount: number;
+}
+
+export type GeminiModelOption = 'gemini-2.5-flash' | 'gemini-2.5-pro';
+
+export interface ApiConfig {
+  apiKey: string;
+  model: GeminiModelOption;
+}

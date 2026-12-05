@@ -1,0 +1,403 @@
+import { GoogleGenAI, Type } from '@google/genai';
+import { MOCK_SCENARIO_PRESETS } from '../data/mockFleetData';
+import type {
+  DriverStatus,
+  EcoFleetAnalysisResult,
+  EngineStatus,
+  FatigueIndicator,
+  FuelBillInput,
+  FuelClaimApproval,
+  GeminiModelOption,
+  IntoxicationRisk,
+} from '../types/ecofleet';
+
+const INLINE_LIMIT_BYTES = 12 * 1024 * 1024;
+const FILE_POLL_INTERVAL_MS = 1500;
+const FILE_POLL_TIMEOUT_MS = 60000;
+
+export interface AnalyzeWithGeminiParams {
+  apiKey: string;
+  model: GeminiModelOption;
+  billInput: FuelBillInput;
+  exhaustFile: File | null;
+  driverFile: File | null;
+  receiptFile: File | null;
+  onProgress?: (stage: string) => void;
+}
+
+function generateClaimId(date = new Date()): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const seq = String(Math.floor(100 + Math.random() * 900));
+  return `CLM-${yyyy}${mm}${dd}-${seq}`;
+}
+
+function clamp(num: number, min: number, max: number): number {
+  if (Number.isNaN(num)) return min;
+  return Math.min(max, Math.max(min, num));
+}
+
+function normalizeEngineStatus(value: unknown, opacity: number): EngineStatus {
+  if (value === 'NORMAL' || value === 'WARNING' || value === 'CRITICAL') {
+    return value;
+  }
+  if (opacity >= 50) return 'CRITICAL';
+  if (opacity > 30) return 'WARNING';
+  return 'NORMAL';
+}
+
+function normalizeIntoxicationRisk(value: unknown): IntoxicationRisk {
+  if (value === 'LOW' || value === 'MEDIUM' || value === 'HIGH') return value;
+  return 'LOW';
+}
+
+function normalizeFatigueIndicator(value: unknown): FatigueIndicator {
+  if (value === 'NORMAL' || value === 'MODERATE' || value === 'HIGH') return value;
+  return 'NORMAL';
+}
+
+function normalizeDriverStatus(
+  value: unknown,
+  risk: IntoxicationRisk,
+  fatigue: FatigueIndicator,
+): DriverStatus {
+  if (value === 'PASS' || value === 'REVIEW_REQUIRED' || value === 'FAIL') return value;
+  if (risk === 'HIGH' || fatigue === 'HIGH') return 'FAIL';
+  if (risk === 'MEDIUM' || fatigue === 'MODERATE') return 'REVIEW_REQUIRED';
+  return 'PASS';
+}
+
+function normalizeApproval(
+  value: unknown,
+  engineStatus: EngineStatus,
+  driverStatus: DriverStatus,
+): FuelClaimApproval {
+  if (
+    value === 'APPROVED' ||
+    value === 'APPROVED_WITH_MAINTENANCE_ALERT' ||
+    value === 'HOLD_FOR_SAFETY_REVIEW' ||
+    value === 'REJECTED'
+  ) {
+    return value;
+  }
+  if (driverStatus === 'FAIL') return 'HOLD_FOR_SAFETY_REVIEW';
+  if (engineStatus === 'CRITICAL') return 'HOLD_FOR_SAFETY_REVIEW';
+  if (engineStatus === 'WARNING' || driverStatus === 'REVIEW_REQUIRED') {
+    return 'APPROVED_WITH_MAINTENANCE_ALERT';
+  }
+  return 'APPROVED';
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (typeof result !== 'string') {
+        reject(new Error('ไม่สามารถอ่านไฟล์สื่อได้'));
+        return;
+      }
+      const commaIndex = result.indexOf(',');
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.onerror = () => reject(new Error(`อ่านไฟล์ ${file.name} ไม่สำเร็จ`));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadAndWaitFile(ai: GoogleGenAI, file: File) {
+  const mimeType = file.type || 'video/mp4';
+  const uploaded = await ai.files.upload({
+    file,
+    config: { mimeType },
+  });
+
+  if (!uploaded.name) {
+    throw new Error(`อัปโหลดไฟล์ ${file.name} ไม่สำเร็จ`);
+  }
+
+  const startTime = Date.now();
+  let current = uploaded;
+  while (current.state === 'PROCESSING') {
+    if (Date.now() - startTime > FILE_POLL_TIMEOUT_MS) {
+      throw new Error(`ไฟล์ ${file.name} ใช้เวลาประมวลผลนานเกินกำหนด`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, FILE_POLL_INTERVAL_MS));
+    current = await ai.files.get({ name: uploaded.name });
+  }
+
+  if (current.state === 'FAILED') {
+    throw new Error(`Gemini ไม่สามารถประมวลผลไฟล์ ${file.name} ได้`);
+  }
+
+  if (!current.uri) {
+    throw new Error(`ไม่พบ URI ของไฟล์ ${file.name}`);
+  }
+
+  return {
+    fileData: {
+      fileUri: current.uri,
+      mimeType: current.mimeType || mimeType,
+    },
+  };
+}
+
+export async function analyzeWithGemini({
+  apiKey,
+  model,
+  billInput,
+  exhaustFile,
+  driverFile,
+  receiptFile,
+  onProgress,
+}: AnalyzeWithGeminiParams): Promise<EcoFleetAnalysisResult> {
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    throw new Error('กรุณาระบุ Gemini API Key ในเมนูตั้งค่าก่อนเริ่มวิเคราะห์');
+  }
+  if (!exhaustFile || !driverFile) {
+    throw new Error('กรุณาแนบทั้งวิดีโอท่อไอเสียและวิดีโอคนขับยืนยันตัวตน');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: trimmedKey });
+
+  const distanceKm = Math.max(0, billInput.odometer_km - billInput.previous_odometer_km);
+  const efficiencyKmPerL =
+    billInput.fuel_liters > 0 ? Number((distanceKm / billInput.fuel_liters).toFixed(2)) : 0;
+
+  const totalBytes =
+    exhaustFile.size + driverFile.size + (receiptFile ? receiptFile.size : 0);
+  const useFilesApi = totalBytes > INLINE_LIMIT_BYTES;
+
+  onProgress?.(
+    useFilesApi
+      ? 'กำลังอัปโหลดวิดีโอขนาดใหญ่ขึ้น Gemini Files API...'
+      : 'กำลังเข้ารหัสวิดีโอและข้อมูลบิลน้ำมัน...',
+  );
+
+  const mediaParts: Array<
+    | { text: string }
+    | { inlineData: { mimeType: string; data: string } }
+    | { fileData: { fileUri: string; mimeType: string } }
+  > = [];
+
+  const attachMedia = async (label: string, file: File) => {
+    mediaParts.push({ text: label });
+    if (useFilesApi) {
+      const part = await uploadAndWaitFile(ai, file);
+      mediaParts.push(part);
+    } else {
+      const base64 = await fileToBase64(file);
+      mediaParts.push({
+        inlineData: {
+          mimeType: file.type || 'video/mp4',
+          data: base64,
+        },
+      });
+    }
+  };
+
+  await attachMedia(
+    'หลักฐานที่ 1: คลิปวิดีโอท่อไอเสียขณะเร่งเครื่อง (Snap-Acceleration Test) ใช้ประเมินค่าความทึบแสงควันดำเทียบมาตรฐาน ตรอ. 30% และฟังเสียงเครื่องยนต์เพื่อวิเคราะห์อาการสึกหรอ',
+    exhaustFile,
+  );
+  await attachMedia(
+    `หลักฐานที่ 2: คลิปวิดีโอ/เสียงคนขับพูดประโยคยืนยันตัวตน ("รหัสพนักงาน ${billInput.driver_id} ทะเบียน ${billInput.vehicle_id} พร้อมปฏิบัติหน้าที่ครับ") ใช้ตรวจความชัดของการพูด อาการลิ้นพันกัน การสบตา และความเหนื่อยล้า`,
+    driverFile,
+  );
+  if (receiptFile) {
+    await attachMedia('หลักฐานที่ 3: ภาพใบเสร็จเติมน้ำมันสำหรับตรวจสอบประกอบบิล', receiptFile);
+  }
+
+  const systemPrompt = `คุณคือระบบ EcoFleet AI ผู้เชี่ยวชาญด้านการวิเคราะห์สุขภาพเครื่องยนต์ดีเซลเชิงพาณิชย์ มาตรฐานควันดำ ตรอ. (เพดาน 30%) การประเมินความประหยัดน้ำมันและคาร์บอน รวมถึงการคัดกรองความพร้อมและความปลอดภัยของคนขับ (Sobriety & Fatigue Detection)
+
+ข้อมูลบิลน้ำมันที่คนขับส่งเข้ามา:
+- ทะเบียนรถ: ${billInput.vehicle_id} (${billInput.vehicle_model})
+- รหัสพนักงาน: ${billInput.driver_id} (${billInput.driver_name})
+- เลขไมล์ครั้งก่อน: ${billInput.previous_odometer_km} กม.
+- เลขไมล์ปัจจุบัน: ${billInput.odometer_km} กม. (ระยะทางรอบนี้ ${distanceKm} กม.)
+- ปริมาณน้ำมันที่เติม: ${billInput.fuel_liters} ลิตร (ยอดเงิน ${billInput.fuel_cost_thb} บาท, อัตราสิ้นเปลือง ${efficiencyKmPerL} กม./ลิตร)
+
+ข้อกำหนดการประเมิน:
+1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): <= 30% จัดเป็น NORMAL (หากใกล้ 30% ให้เตือนเชิงป้องกันได้), 31-49% จัดเป็น WARNING, >= 50% จัดเป็น CRITICAL
+2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมันดีเซลราว 33 บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ 2.68 กก. CO2/ลิตร) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
+3. ประเมิน speech_clarity_score (0-100), intoxication_risk (LOW/MEDIUM/HIGH), fatigue_indicator (NORMAL/MODERATE/HIGH), และ driver_status (PASS/REVIEW_REQUIRED/FAIL) จากหลักฐานที่ 2
+4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED
+5. เขียนคำอธิบายใน suspected_issue, recommended_action และ notes เป็นภาษาไทยที่กระชับ ชัดเจน เชิงวิศวกรรมและความปลอดภัย`;
+
+  onProgress?.(`กำลังวิเคราะห์ Multimodal Video ผ่าน ${model}...`);
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: systemPrompt }, ...mediaParts],
+      },
+    ],
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          claim_id: { type: Type.STRING },
+          timestamp: { type: Type.STRING },
+          vehicle_id: { type: Type.STRING },
+          driver_id: { type: Type.STRING },
+          vehicle_analysis: {
+            type: Type.OBJECT,
+            properties: {
+              smoke_opacity_percent: { type: Type.NUMBER },
+              engine_status: { type: Type.STRING },
+              suspected_issue: { type: Type.STRING },
+              estimated_fuel_waste_thb_per_month: { type: Type.NUMBER },
+              potential_co2_reduction_kg_per_month: { type: Type.NUMBER },
+              recommended_action: { type: Type.STRING },
+            },
+            required: [
+              'smoke_opacity_percent',
+              'engine_status',
+              'suspected_issue',
+              'estimated_fuel_waste_thb_per_month',
+              'potential_co2_reduction_kg_per_month',
+              'recommended_action',
+            ],
+          },
+          driver_sobriety_analysis: {
+            type: Type.OBJECT,
+            properties: {
+              speech_clarity_score: { type: Type.NUMBER },
+              intoxication_risk: { type: Type.STRING },
+              fatigue_indicator: { type: Type.STRING },
+              driver_status: { type: Type.STRING },
+              notes: { type: Type.STRING },
+            },
+            required: [
+              'speech_clarity_score',
+              'intoxication_risk',
+              'fatigue_indicator',
+              'driver_status',
+              'notes',
+            ],
+          },
+          fuel_claim_approval: { type: Type.STRING },
+        },
+        required: [
+          'claim_id',
+          'timestamp',
+          'vehicle_id',
+          'driver_id',
+          'vehicle_analysis',
+          'driver_sobriety_analysis',
+          'fuel_claim_approval',
+        ],
+      },
+    },
+  });
+
+  const rawText = response.text;
+  if (!rawText) {
+    throw new Error('Gemini API ไม่ส่งข้อมูลตอบกลับ');
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    throw new Error('รูปแบบ JSON จาก Gemini API ไม่ถูกต้อง');
+  }
+
+  const va = (parsed.vehicle_analysis as Record<string, unknown>) || {};
+  const dsa = (parsed.driver_sobriety_analysis as Record<string, unknown>) || {};
+
+  const smokeOpacity = Math.round(clamp(Number(va.smoke_opacity_percent ?? 0), 0, 100));
+  const engineStatus = normalizeEngineStatus(va.engine_status, smokeOpacity);
+  const intoxicationRisk = normalizeIntoxicationRisk(dsa.intoxication_risk);
+  const fatigueIndicator = normalizeFatigueIndicator(dsa.fatigue_indicator);
+  const driverStatus = normalizeDriverStatus(
+    dsa.driver_status,
+    intoxicationRisk,
+    fatigueIndicator,
+  );
+  const speechClarity = Math.round(clamp(Number(dsa.speech_clarity_score ?? 85), 0, 100));
+
+  const now = new Date();
+  return {
+    claim_id: generateClaimId(now),
+    timestamp: now.toISOString(),
+    vehicle_id: billInput.vehicle_id,
+    driver_id: billInput.driver_id,
+    vehicle_analysis: {
+      smoke_opacity_percent: smokeOpacity,
+      engine_status: engineStatus,
+      suspected_issue: String(va.suspected_issue || 'ตรวจสอบผลการเผาไหม้เรียบร้อยแล้ว'),
+      estimated_fuel_waste_thb_per_month: Math.max(
+        0,
+        Math.round(Number(va.estimated_fuel_waste_thb_per_month ?? 0)),
+      ),
+      potential_co2_reduction_kg_per_month: Math.max(
+        0,
+        Math.round(Number(va.potential_co2_reduction_kg_per_month ?? 0)),
+      ),
+      recommended_action: String(va.recommended_action || 'ติดตามการใช้งานตามรอบบำรุงรักษา'),
+    },
+    driver_sobriety_analysis: {
+      speech_clarity_score: speechClarity,
+      intoxication_risk: intoxicationRisk,
+      fatigue_indicator: fatigueIndicator,
+      driver_status: driverStatus,
+      notes: String(dsa.notes || 'บันทึกการตรวจยืนยันตัวตนและสภาพความพร้อมแล้ว'),
+    },
+    fuel_claim_approval: normalizeApproval(
+      parsed.fuel_claim_approval,
+      engineStatus,
+      driverStatus,
+    ),
+  };
+}
+
+export async function runMockSimulation(
+  billInput: FuelBillInput,
+  presetId?: string,
+  onProgress?: (stage: string) => void,
+): Promise<EcoFleetAnalysisResult> {
+  onProgress?.('กำลังโหลดคลังตัวอย่างวิดีโอและข้อมูลบิล...');
+  await new Promise((resolve) => setTimeout(resolve, 420));
+  onProgress?.('กำลังจำลองการวิเคราะห์ควันดำ เสียงเครื่องยนต์ และสภาพคนขับ...');
+  await new Promise((resolve) => setTimeout(resolve, 680));
+
+  const matchedPreset =
+    MOCK_SCENARIO_PRESETS.find((item) => item.id === presetId) ??
+    MOCK_SCENARIO_PRESETS.find(
+      (item) => item.billInput.vehicle_id === billInput.vehicle_id,
+    ) ??
+    MOCK_SCENARIO_PRESETS[0];
+
+  const baseLiters = matchedPreset.billInput.fuel_liters || 120;
+  const scaleFactor =
+    billInput.fuel_liters > 0 ? clamp(billInput.fuel_liters / baseLiters, 0.5, 2.0) : 1;
+
+  const now = new Date();
+  const tpl = matchedPreset.simulatedTemplate;
+
+  return {
+    claim_id: generateClaimId(now),
+    timestamp: now.toISOString(),
+    vehicle_id: billInput.vehicle_id,
+    driver_id: billInput.driver_id,
+    vehicle_analysis: {
+      ...tpl.vehicle_analysis,
+      estimated_fuel_waste_thb_per_month: Math.round(
+        tpl.vehicle_analysis.estimated_fuel_waste_thb_per_month * scaleFactor,
+      ),
+      potential_co2_reduction_kg_per_month: Math.round(
+        tpl.vehicle_analysis.potential_co2_reduction_kg_per_month * scaleFactor,
+      ),
+    },
+    driver_sobriety_analysis: {
+      ...tpl.driver_sobriety_analysis,
+    },
+    fuel_claim_approval: tpl.fuel_claim_approval,
+  };
+}
