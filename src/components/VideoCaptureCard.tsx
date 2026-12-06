@@ -30,6 +30,7 @@ export function VideoCaptureCard({
   facingMode = 'environment',
 }: VideoCaptureCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const nativeCameraRef = useRef<HTMLInputElement>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -58,18 +59,6 @@ export function VideoCaptureCard({
   }, []);
 
   useEffect(() => {
-    if (!isRecording || !streamRef.current || !liveVideoRef.current) return;
-    const videoEl = liveVideoRef.current;
-    videoEl.muted = true;
-    videoEl.playsInline = true;
-    videoEl.srcObject = streamRef.current;
-    videoEl.play().catch(() => {});
-    return () => {
-      videoEl.srcObject = null;
-    };
-  }, [isRecording]);
-
-  useEffect(() => {
     if (!isRecording) return;
     if (recordSeconds >= 6) {
       stopRecording();
@@ -84,6 +73,10 @@ export function VideoCaptureCard({
   const stopRecording = () => {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
       recorderRef.current.stop();
+    }
+    if (liveVideoRef.current) {
+      liveVideoRef.current.pause();
+      liveVideoRef.current.srcObject = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -105,6 +98,16 @@ export function VideoCaptureCard({
         audio: true,
       });
       streamRef.current = stream;
+
+      if (liveVideoRef.current) {
+        const videoEl = liveVideoRef.current;
+        videoEl.muted = true;
+        videoEl.playsInline = true;
+        videoEl.setAttribute('playsinline', 'true');
+        videoEl.setAttribute('webkit-playsinline', 'true');
+        videoEl.srcObject = new MediaStream(stream.getVideoTracks());
+        videoEl.play().catch(() => {});
+      }
 
       const chunks: BlobPart[] = [];
       const preferredMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
@@ -161,31 +164,37 @@ export function VideoCaptureCard({
         )}
       </div>
 
-      {isRecording ? (
-        <div className="mt-3 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[#111C18]">
-          <video
-            ref={liveVideoRef}
-            autoPlay
-            muted
-            playsInline
-            onLoadedMetadata={(e) => {
-              e.currentTarget.play().catch(() => {});
-            }}
-            className="aspect-video w-full bg-black object-cover"
-          />
-          <div className="flex items-center justify-between px-3 py-2 text-sm text-white">
-            <span className="tabular-nums">กำลังบันทึกวิดีโอ {recordSeconds} / 6 วินาที</span>
-            <button
-              type="button"
-              onClick={stopRecording}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#B42318] px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-[#911C13]"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-              <span>หยุดบันทึก</span>
-            </button>
-          </div>
+      <div
+        className={
+          isRecording
+            ? 'mt-3 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[#111C18]'
+            : 'hidden'
+        }
+      >
+        <video
+          ref={liveVideoRef}
+          autoPlay
+          muted
+          playsInline
+          onLoadedMetadata={(e) => {
+            e.currentTarget.play().catch(() => {});
+          }}
+          className="aspect-video w-full bg-black object-cover"
+        />
+        <div className="flex items-center justify-between px-3 py-2 text-sm text-white">
+          <span className="tabular-nums">กำลังบันทึกวิดีโอ {recordSeconds} / 6 วินาที</span>
+          <button
+            type="button"
+            onClick={stopRecording}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#B42318] px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-[#911C13]"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+            <span>หยุดบันทึก</span>
+          </button>
         </div>
-      ) : previewUrl && file ? (
+      </div>
+
+      {!isRecording && previewUrl && file ? (
         <div className="mt-3 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[#111C18]">
           <video
             src={previewUrl}
@@ -229,14 +238,24 @@ export function VideoCaptureCard({
               <span>อัปโหลดไฟล์ .mp4</span>
             </button>
             {allowLiveRecord && (
-              <button
-                type="button"
-                onClick={startRecording}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
-              >
-                <Camera className="h-4 w-4" />
-                <span>ถ่ายคลิป 6 วินาที</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={startRecording}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>ถ่ายคลิป 6 วินาที</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => nativeCameraRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)] md:hidden"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>เปิดแอปกล้องมือถือ</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -259,6 +278,20 @@ export function VideoCaptureCard({
         }}
         className="hidden"
       />
+      {allowLiveRecord && (
+        <input
+          ref={nativeCameraRef}
+          type="file"
+          accept="video/*"
+          capture={facingMode}
+          onChange={(e) => {
+            const picked = e.target.files?.[0] ?? null;
+            onFileChange(picked);
+            e.target.value = '';
+          }}
+          className="hidden"
+        />
+      )}
     </div>
   );
 }
