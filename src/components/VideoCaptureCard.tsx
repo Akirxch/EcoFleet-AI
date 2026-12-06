@@ -58,6 +58,16 @@ export function VideoCaptureCard({
   }, []);
 
   useEffect(() => {
+    if (!isRecording || !streamRef.current || !liveVideoRef.current) return;
+    const videoEl = liveVideoRef.current;
+    videoEl.srcObject = streamRef.current;
+    videoEl.play().catch(() => {});
+    return () => {
+      videoEl.srcObject = null;
+    };
+  }, [isRecording]);
+
+  useEffect(() => {
     if (!isRecording) return;
     const timer = window.setInterval(() => {
       setRecordSeconds((prev) => {
@@ -95,11 +105,6 @@ export function VideoCaptureCard({
         audio: true,
       });
       streamRef.current = stream;
-
-      if (liveVideoRef.current) {
-        liveVideoRef.current.srcObject = stream;
-        liveVideoRef.current.play().catch(() => {});
-      }
 
       const chunks: BlobPart[] = [];
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
@@ -154,9 +159,10 @@ export function VideoCaptureCard({
         <div className="mt-3 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[#111C18]">
           <video
             ref={liveVideoRef}
+            autoPlay
             muted
             playsInline
-            className="aspect-video w-full object-cover"
+            className="aspect-video w-full bg-black object-cover"
           />
           <div className="flex items-center justify-between px-3 py-2 text-sm text-white">
             <span className="tabular-nums">กำลังบันทึกวิดีโอ {recordSeconds} / 6 วินาที</span>
