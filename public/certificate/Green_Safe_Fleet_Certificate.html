@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Green &amp; Safe Fleet Certificate — EcoFleet AI (ESG &amp; Scope 3 Verified)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Sarabun:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --emerald-deep: #0F4C3A;
+      --emerald-mid: #1B6B50;
+      --emerald-soft: #ECFDF5;
+      --gold: #C5A059;
+      --gold-soft: #FDF8EC;
+      --ink: #0F172A;
+      --muted: #475569;
+      --border: #CBD5E1;
+      --white: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Sarabun", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #E2E8F0;
+      color: var(--ink);
+      line-height: 1.45;
+      padding: 20px;
+    }
+
+    /* Interactive Demo Toolbar (Hidden on Print) */
+    .toolbar {
+      max-width: 210mm;
+      margin: 0 auto 16px auto;
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--emerald-deep);
+    }
+
+    .toolbar select,
+    .toolbar input {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--ink);
+    }
+
+    .btn-print {
+      background: var(--emerald-deep);
+      color: var(--white);
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-print:hover {
+      background: var(--emerald-mid);
+    }
+
+    /* A4 Certificate Canvas */
+    .certificate-page {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      background: var(--white);
+      position: relative;
+      padding: 12mm;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.15);
+      overflow: hidden;
+    }
+
+    .outer-frame {
+      border: 3px solid var(--emerald-deep);
+      padding: 4px;
+      min-height: calc(297mm - 24mm);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .inner-frame {
+      border: 1.5px solid var(--gold);
+      padding: 9mm 10mm;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    /* Header */
+    .cert-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--emerald-deep);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand-block {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .brand-pill {
+      display: inline-block;
+      width: fit-content;
+      background: var(--emerald-deep);
+      color: var(--gold);
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .brand-title {
+      font-family: "Plus Jakarta Sans", "Sarabun", sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--emerald-deep);
+      letter-spacing: -0.3px;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .seal-img {
+      width: 92px;
+      height: 92px;
+      object-fit: contain;
+      border-radius: 50%;
+    }
+
+    /* Certificate Title & Recipient */
+    .cert-hero {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .cert-kicker {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      color: var(--gold);
+      text-transform: uppercase;
+    }
+
+    .cert-main-title {
+      font-family: "Plus Jakarta Sans", "Sarabun", sans-serif;
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--emerald-deep);
+      margin-top: 2px;
+    }
+
+    .cert-th-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--emerald-mid);
+      margin-bottom: 10px;
+    }
+
+    .recipient-box {
+      background: linear-gradient(135deg, var(--emerald-soft) 0%, var(--gold-soft) 100%);
+      border: 1px solid #A7F3D0;
+      border-radius: 10px;
+      padding: 12px 18px;
+      margin: 0 auto;
+    }
+
+    .recipient-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .recipient-name {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--emerald-deep);
+      margin: 2px 0;
+    }
+
+    .recipient-meta {
+      font-size: 12px;
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 4px;
+    }
+
+    /* 4 KPI Metric Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .kpi-card {
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--emerald-deep);
+      border-radius: 8px;
+      padding: 10px 10px;
+      background: var(--white);
+      text-align: center;
+    }
+
+    .kpi-card.gold-accent {
+      border-top-color: var(--gold);
+    }
+
+    .kpi-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-family: "Plus Jakarta Sans", "Sarabun", sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--emerald-deep);
+      line-height: 1.2;
+    }
+
+    .kpi-sub {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* ESG Pillars Strip */
+    .esg-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .esg-item {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+    }
+
+    .esg-item strong {
+      display: block;
+      color: var(--emerald-deep);
+      font-size: 11.5px;
+      margin-bottom: 2px;
+    }
+
+    /* Audit Summary Table */
+    .section-heading {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--emerald-deep);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .section-heading span {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-bottom: 14px;
+    }
+
+    caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+
+    thead th {
+      background: var(--emerald-deep);
+      color: var(--white);
+      font-weight: 700;
+      padding: 7px 8px;
+      text-align: left;
+      border: 1px solid var(--emerald-deep);
+    }
+
+    thead th.num,
+    tbody td.num {
+      text-align: right;
+    }
+
+    thead th.center,
+    tbody td.center {
+      text-align: center;
+    }
+
+    tbody td {
+      padding: 6px 8px;
+      border: 1px solid #E2E8F0;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #F8FAFC;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .badge-pass {
+      background: #DCFCE7;
+      color: #166534;
+    }
+
+    .badge-fixed {
+      background: #FEF3C7;
+      color: #92400E;
+    }
+
+    /* Methodology & Scope 3 Box */
+    .method-box {
+      background: var(--gold-soft);
+      border-left: 4px solid var(--gold);
+      border-radius: 0 8px 8px 0;
+      padding: 9px 12px;
+      font-size: 10.8px;
+      color: var(--ink);
+      margin-bottom: 14px;
+    }
+
+    .method-box strong {
+      color: var(--emerald-deep);
+    }
+
+    /* Footer Signatures & QR */
+    .cert-footer {
+      display: grid;
+      grid-template-columns: 1.2fr 1.2fr 0.9fr;
+      gap: 14px;
+      align-items: end;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .sig-block {
+      text-align: center;
+    }
+
+    .sig-line {
+      border-bottom: 1px solid var(--ink);
+      height: 28px;
+      margin: 0 12px 5px 12px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      font-family: "Plus Jakarta Sans", cursive, sans-serif;
+      font-style: italic;
+      font-size: 14px;
+      color: var(--emerald-deep);
+    }
+
+    .sig-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .sig-role {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .verify-box {
+      border: 1px dashed var(--emerald-mid);
+      border-radius: 8px;
+      padding: 7px 8px;
+      text-align: center;
+      background: var(--emerald-soft);
+    }
+
+    .verify-code {
+      font-family: "Plus Jakarta Sans", monospace;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--emerald-deep);
+      margin-top: 3px;
+    }
+
+    .verify-sub {
+      font-size: 9px;
+      color: var(--muted);
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      body {
+        background: var(--white);
+        padding: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .toolbar {
+        display: none;
+      }
+      .certificate-page {
+        box-shadow: none;
+        margin: 0;
+        width: 210mm;
+        height: 297mm;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Demo Controls (Hidden when printing to PDF) -->
+  <div class="toolbar" role="region" aria-label="ตัวควบคุมตัวอย่างใบรับรอง">
+    <div class="toolbar-group">
+      <label for="scaleSelect">โหมดตัวเลขตัวอย่าง:</label>
+      <select id="scaleSelect">
+        <option value="20" selected>ฟลีท SME ตัวอย่าง (20 คัน / ปี)</option>
+        <option value="1000">เป้าหมายขยายผลบนสไลด์ (1,000 คัน / ปี)</option>
+      </select>
+      <label for="companyInput">ชื่อบริษัท:</label>
+      <input id="companyInput" type="text" value="บริษัท เอสดับบลิวยู กรีน โลจิสติกส์ จำกัด" size="30" />
+    </div>
+    <button type="button" class="btn-print" onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF (A4)</button>
+  </div>
+
+  <!-- Printable A4 Official Certificate -->
+  <main class="certificate-page" aria-label="Green and Safe Fleet ESG Certificate">
+    <div class="outer-frame">
+      <div class="inner-frame">
+        <div>
+          <!-- Header -->
+          <header class="cert-header">
+            <div class="brand-block">
+              <span class="brand-pill">EcoFleet AI • ESG &amp; Scope 3 Verification</span>
+              <div class="brand-title">EcoFleet AI</div>
+              <div class="brand-sub">Zero-Hardware Fleet Emission, Combustion &amp; Driver Safety Intelligence (Powered by Google Gemini)</div>
+            </div>
+            <img src="ecofleet_esg_seal.jpg" alt="Green and Safe Fleet Verified ESG 2026 Seal" class="seal-img" />
+          </header>
+
+          <!-- Main Title & Recipient -->
+          <section class="cert-hero">
+            <div class="cert-kicker">Official Sustainability &amp; Road Safety Attestation</div>
+            <h1 class="cert-main-title">GREEN &amp; SAFE FLEET CERTIFICATE</h1>
+            <div class="cert-th-title">ใบรับรองมาตรฐานฟลีทขนส่งคาร์บอนต่ำและปลอดภัย (รองรับรายงาน 56-1 One Report — Scope 3)</div>
+
+            <div class="recipient-box">
+              <div class="recipient-label">ขอรับรองว่าผู้ประกอบการขนส่งและฟลีทรถเชิงพาณิชย์ (Certified Fleet Operator)</div>
+              <div class="recipient-name" id="displayCompany">บริษัท เอสดับบลิวยู กรีน โลจิสติกส์ จำกัด</div>
+              <div class="recipient-meta">
+                <span><strong>เลขที่ใบรับรอง:</strong> ECF-ESG-2026-TH00142</span>
+                <span><strong>จำนวนรถในระบบ:</strong> <span id="displayTrucks">20 คัน</span></span>
+                <span><strong>รอบระยะเวลาตรวจรับรอง:</strong> 1 ม.ค. – 31 ธ.ค. 2569</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4 Hero KPI Cards -->
+          <section class="kpi-grid" aria-label="สรุปผลลัพธ์ความยั่งยืนและความปลอดภัย">
+            <div class="kpi-card">
+              <div class="kpi-label">ลดก๊าซเรือนกระจกสุทธิ (TGO)</div>
+              <div class="kpi-value" id="kpiCo2e">116.98 tCO₂e</div>
+              <div class="kpi-sub" id="kpiCo2Sub">116.64 ตัน CO₂ / ปี (EF 2.7078)</div>
+            </div>
+            <div class="kpi-card gold-accent">
+              <div class="kpi-label">ประหยัดน้ำมันดีเซลรวม</div>
+              <div class="kpi-value" id="kpiDiesel">43,200 ลิตร</div>
+              <div class="kpi-sub" id="kpiTrees">เทียบเท่าปลูกต้นไม้ ~12,278 ต้น</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">ผ่านเกณฑ์ควันดำ ตรอ. (≤30%)</div>
+              <div class="kpi-value">98.6%</div>
+              <div class="kpi-sub" id="kpiChecks">ตรวจคัดกรอง 2,400 คลิป/ปี</div>
+            </div>
+            <div class="kpi-card gold-accent">
+              <div class="kpi-label">ความพร้อมคนขับ &amp; ธรรมาภิบาล</div>
+              <div class="kpi-value">99.5% Pass</div>
+              <div class="kpi-sub">เช็กเสียงมึนเมา + Audit Log 100%</div>
+            </div>
+          </section>
+
+          <!-- E-S-G Breakdown -->
+          <section class="esg-strip" aria-label="สรุปผลลัพธ์ตามกรอบ ESG">
+            <div class="esg-item">
+              <strong>E — Environment (สิ่งแวดล้อม)</strong>
+              ตรวจคัดกรองควันดำระบบเร่งเครื่องอิสระเทียบเกณฑ์ ตรอ./ขนส่งฯ (≤30%) พร้อมลดฝุ่น PM2.5 ส่วนเกินและก๊าซ CO₂e จากต้นทาง
+            </div>
+            <div class="esg-item">
+              <strong>S — Social &amp; Safety (ความปลอดภัย)</strong>
+              คัดกรองความพร้อมและสัญญาณอาการมึนเมา/อ่อนล้าของคนขับผ่านคลิปเสียงยืนยันตัวตนก่อนอนุมัติเดินรถและเบิกบิล
+            </div>
+            <div class="esg-item">
+              <strong>G — Governance (ธรรมาภิบาลโปร่งใส)</strong>
+              จัดเก็บหลักฐานใบเสร็จ เลขไมล์ พิกัด GPS และคลิปวิดีโอย้อนหลังครบทุกเที่ยว ตรวจสอบย้อนหลังได้ 100% ป้องกันบิลผี
+            </div>
+          </section>
+
+          <!-- Fleet Sample Audit Table -->
+          <section aria-label="ตารางตัวอย่างผลการตรวจคัดกรองรายคัน">
+            <div class="section-heading">
+              <div>ตัวอย่างสรุปบันทึกการตรวจสภาพและ Digital Maintenance Logbook (Top 5 Sample Vehicles)</div>
+              <span>แนบใช้ประกอบการรายงาน Scope 3 (Cat. 4 &amp; 9) และต่อภาษีกรมการขนส่งทางบก</span>
+            </div>
+            <table>
+              <caption>สรุปข้อมูลการตรวจควันดำ ความพร้อมคนขับ และการลดคาร์บอนแยกรายทะเบียนรถ</caption>
+              <thead>
+                <tr>
+                  <th scope="col">ทะเบียนรถ</th>
+                  <th scope="col">ประเภท</th>
+                  <th scope="col" class="center">ค่าควันดำเฉลี่ย (เกณฑ์ ≤30%)</th>
+                  <th scope="col" class="center">ความพร้อมคนขับ</th>
+                  <th scope="col" class="num">ประหยัดดีเซล/ปี</th>
+                  <th scope="col" class="num">ลด CO₂e/ปี (TGO)</th>
+                  <th scope="col" class="center">สถานะบำรุงรักษา</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>70-1234</strong></td>
+                  <td>รถบรรทุก 10 ล้อ</td>
+                  <td class="center">16% (หลังล้างหัวฉีด)</td>
+                  <td class="center">100% PASS</td>
+                  <td class="num">2,160 ลิตร</td>
+                  <td class="num">5.85 tCO₂e</td>
+                  <td class="center"><span class="badge badge-fixed">แจ้งเตือน 27% → ซ่อมแล้ว</span></td>
+                </tr>
+                <tr>
+                  <td><strong>70-1238</strong></td>
+                  <td>รถบรรทุก 10 ล้อ</td>
+                  <td class="center">14%</td>
+                  <td class="center">100% PASS</td>
+                  <td class="num">2,160 ลิตร</td>
+                  <td class="num">5.85 tCO₂e</td>
+                  <td class="center"><span class="badge badge-pass">GREEN • ปกติ</span></td>
+                </tr>
+                <tr>
+                  <td><strong>70-1241</strong></td>
+                  <td>รถบรรทุก 6 ล้อใหญ่</td>
+                  <td class="center">18% (หลังเปลี่ยนกรอง)</td>
+                  <td class="center">99.2% PASS</td>
+                  <td class="num">2,160 ลิตร</td>
+                  <td class="num">5.85 tCO₂e</td>
+                  <td class="center"><span class="badge badge-fixed">แจ้งเตือน 25% → ซ่อมแล้ว</span></td>
+                </tr>
+                <tr>
+                  <td><strong>70-1245</strong></td>
+                  <td>รถบรรทุก 10 ล้อ</td>
+                  <td class="center">12%</td>
+                  <td class="center">100% PASS</td>
+                  <td class="num">2,160 ลิตร</td>
+                  <td class="num">5.85 tCO₂e</td>
+                  <td class="center"><span class="badge badge-pass">GREEN • ปกติ</span></td>
+                </tr>
+                <tr>
+                  <td><strong>70-1252</strong></td>
+                  <td>รถบรรทุก 10 ล้อ</td>
+                  <td class="center">15%</td>
+                  <td class="center">100% PASS</td>
+                  <td class="num">2,160 ลิตร</td>
+                  <td class="num">5.85 tCO₂e</td>
+                  <td class="center"><span class="badge badge-pass">GREEN • ปกติ</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <!-- Methodology & Standards Reference -->
+          <section class="method-box" aria-label="ระเบียบวิธีและมาตรฐานอ้างอิง">
+            <strong>ระเบียบวิธีการคำนวณและมาตรฐานอ้างอิง (Verification Methodology):</strong>
+            (1) คำนวณก๊าซเรือนกระจกโดยใช้ค่า Emission Factor น้ำมันดีเซลตามคู่มือคาร์บอนฟุตพริ้นท์องค์กรของ <strong>องค์การบริหารจัดการก๊าซเรือนกระจก (อบก. / TGO) = 2.7078 kgCO₂e/ลิตร</strong> (CO₂ บริสุทธิ์ 2.70 kg/ลิตร) รองรับการเปิดเผยข้อมูล <strong>GHG Protocol Scope 3 (Category 4 &amp; 9)</strong> ในแบบ <strong>56-1 One Report</strong> ของสำนักงาน ก.ล.ต. และ ตลท. (SET)
+            (2) คัดกรองความทึบแสงควันดำเทียบเกณฑ์กฎหมาย <strong>กรมการขนส่งทางบกและ ตรอ. (ไม่เกิน 30%)</strong> ผ่านระบบ Multimodal AI พร้อมหลักฐานวิดีโอและใบเสร็จน้ำมันตัวจริงทุกครั้งที่มีการเบิกจ่าย
+          </section>
+        </div>
+
+        <!-- Signatures & Verification Block -->
+        <footer class="cert-footer">
+          <div class="sig-block">
+            <div class="sig-line">EcoFleet AI Audit Engine</div>
+            <div class="sig-name">ระบบตรวจสอบและรับรองข้อมูลดิจิทัล</div>
+            <div class="sig-role">EcoFleet AI Platform (SWU Team • True x Google)</div>
+          </div>
+          <div class="sig-block">
+            <div class="sig-line">Fleet Operations Director</div>
+            <div class="sig-name">ผู้จัดการฝ่ายปฏิบัติการขนส่งและความยั่งยืน</div>
+            <div class="sig-role">ผู้รับรองข้อมูลการเดินรถและบำรุงรักษา</div>
+          </div>
+          <div class="verify-box">
+            <svg width="52" height="52" viewBox="0 0 52 52" aria-label="QR Code ตรวจสอบความถูกต้องของใบรับรอง" role="img">
+              <rect width="52" height="52" fill="#FFFFFF" rx="4" />
+              <rect x="4" y="4" width="14" height="14" fill="none" stroke="#0F4C3A" stroke-width="3" />
+              <rect x="8" y="8" width="6" height="6" fill="#0F4C3A" />
+              <rect x="34" y="4" width="14" height="14" fill="none" stroke="#0F4C3A" stroke-width="3" />
+              <rect x="38" y="8" width="6" height="6" fill="#0F4C3A" />
+              <rect x="4" y="34" width="14" height="14" fill="none" stroke="#0F4C3A" stroke-width="3" />
+              <rect x="8" y="38" width="6" height="6" fill="#0F4C3A" />
+              <rect x="22" y="6" width="4" height="4" fill="#0F4C3A" />
+              <rect x="22" y="14" width="6" height="4" fill="#0F4C3A" />
+              <rect x="22" y="22" width="8" height="8" fill="#C5A059" />
+              <rect x="6" y="22" width="4" height="8" fill="#0F4C3A" />
+              <rect x="14" y="24" width="4" height="6" fill="#0F4C3A" />
+              <rect x="34" y="22" width="4" height="6" fill="#0F4C3A" />
+              <rect x="42" y="22" width="6" height="4" fill="#0F4C3A" />
+              <rect x="24" y="34" width="6" height="4" fill="#0F4C3A" />
+              <rect x="34" y="34" width="4" height="12" fill="#0F4C3A" />
+              <rect x="42" y="32" width="6" height="6" fill="#0F4C3A" />
+              <rect x="42" y="42" width="6" height="4" fill="#0F4C3A" />
+              <rect x="24" y="42" width="6" height="4" fill="#0F4C3A" />
+            </svg>
+            <div class="verify-code">HASH: 9A4F-2026-ESG</div>
+            <div class="verify-sub">สแกนเพื่อเปิด Video Audit Log ย้อนหลัง</div>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const presets = {
+      "20": {
+        trucks: "20 คัน",
+        co2e: "116.98 tCO₂e",
+        co2Sub: "116.64 ตัน CO₂ / ปี (EF 2.7078)",
+        diesel: "43,200 ลิตร",
+        trees: "เทียบเท่าปลูกต้นไม้ ~12,278 ต้น",
+        checks: "ตรวจคัดกรอง 2,400 คลิป/ปี"
+      },
+      "1000": {
+        trucks: "1,000 คัน (National Scale)",
+        co2e: "5,848.85 tCO₂e",
+        co2Sub: "5,832.00 ตัน CO₂ / ปี (EF 2.7078)",
+        diesel: "2.16 ล้านลิตร",
+        trees: "เทียบเท่าปลูกต้นไม้ ~613,895 ต้น",
+        checks: "ตรวจคัดกรอง 120,000 คลิป/ปี"
+      }
+    };
+
+    const scaleSelect = document.getElementById("scaleSelect");
+    const companyInput = document.getElementById("companyInput");
+
+    function applyPreset(p) {
+      if (!p) return;
+      document.getElementById("displayTrucks").textContent = p.trucks;
+      document.getElementById("kpiCo2e").textContent = p.co2e;
+      document.getElementById("kpiCo2Sub").textContent = p.co2Sub;
+      document.getElementById("kpiDiesel").textContent = p.diesel;
+      document.getElementById("kpiTrees").textContent = p.trees;
+      document.getElementById("kpiChecks").textContent = p.checks;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const liveVehicles = Number(params.get("liveVehicles"));
+    const liveCo2KgMonth = Number(params.get("liveCo2KgMonth"));
+    const liveWasteThbMonth = Number(params.get("liveWasteThbMonth"));
+    const liveClaims = Number(params.get("liveClaims"));
+
+    if (Number.isFinite(liveVehicles) && liveVehicles > 0 && Number.isFinite(liveCo2KgMonth)) {
+      const annualDieselLiters = liveWasteThbMonth > 0 ? Math.round((liveWasteThbMonth / 33) * 12) : Math.round((liveCo2KgMonth / 2.7) * 12);
+      const annualCo2Tons = (liveCo2KgMonth * 12) / 1000;
+      const annualCo2eTons = (annualDieselLiters * 2.7078) / 1000;
+      const equivTrees = Math.round((annualCo2Tons * 1000) / 9.5);
+      presets.live = {
+        trucks: `${liveVehicles.toLocaleString("th-TH")} คัน (ข้อมูลสดจาก Dashboard)`,
+        co2e: `${annualCo2eTons.toFixed(2)} tCO₂e`,
+        co2Sub: `${annualCo2Tons.toFixed(2)} ตัน CO₂ / ปี (${liveCo2KgMonth.toLocaleString("th-TH")} กก./ด.)`,
+        diesel: `${annualDieselLiters.toLocaleString("th-TH")} ลิตร`,
+        trees: `เทียบเท่าปลูกต้นไม้ ~${equivTrees.toLocaleString("th-TH")} ต้น`,
+        checks: `บันทึกตรวจในระบบ ${Number.isFinite(liveClaims) && liveClaims > 0 ? liveClaims.toLocaleString("th-TH") : liveVehicles * 10} รายการ`
+      };
+      const opt = document.createElement("option");
+      opt.value = "live";
+      opt.textContent = `ฟลีทสดจาก Dashboard (${liveVehicles} คัน / ปี)`;
+      scaleSelect.insertBefore(opt, scaleSelect.firstChild);
+      scaleSelect.value = "live";
+      applyPreset(presets.live);
+    }
+
+    scaleSelect.addEventListener("change", () => {
+      applyPreset(presets[scaleSelect.value]);
+    });
+
+    companyInput.addEventListener("input", () => {
+      document.getElementById("displayCompany").textContent = companyInput.value.trim() || "บริษัท เอสดับบลิวยู กรีน โลจิสติกส์ จำกัด";
+    });
+  </script>
+</body>
+</html>

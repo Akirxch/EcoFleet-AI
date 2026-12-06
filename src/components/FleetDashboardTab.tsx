@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Search } from 'lucide-react';
+import { Award, Check, Copy, ExternalLink, Search } from 'lucide-react';
 import { getFleetKpis, getVehicleSummaries } from '../services/fleetStore';
 import type {
   EngineStatus,
@@ -112,15 +112,37 @@ export function FleetDashboardTab({
     window.setTimeout(() => setCopiedJson(false), 1800);
   };
 
+  const certificateHref = useMemo(() => {
+    const params = new URLSearchParams({
+      liveVehicles: String(kpis.totalVehicles),
+      liveCo2KgMonth: String(kpis.totalMonthlyCo2Kg),
+      liveWasteThbMonth: String(kpis.totalMonthlyWasteThb),
+      liveClaims: String(claims.length),
+    });
+    return `${import.meta.env.BASE_URL}certificate/Green_Safe_Fleet_Certificate.html?${params.toString()}`;
+  }, [kpis.totalVehicles, kpis.totalMonthlyCo2Kg, kpis.totalMonthlyWasteThb, claims.length]);
+
   return (
     <div className="space-y-6">
-      <div className="border-b border-[var(--color-border)] pb-5">
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-          ศูนย์ติดตามสุขภาพฟลีท คาร์บอน และประวัติการเบิกน้ำมัน
-        </h1>
-        <p className="mt-1 text-base text-[var(--color-muted)]">
-          ติดตามค่าควันดำย้อนหลัง ประมาณการลดก๊าซ CO2 และตรวจสอบสถานะความพร้อมของคนขับทุกคันในระบบ
-        </p>
+      <div className="flex flex-col gap-3 border-b border-[var(--color-border)] pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+            ศูนย์ติดตามสุขภาพฟลีท คาร์บอน และประวัติการเบิกน้ำมัน
+          </h1>
+          <p className="mt-1 text-base text-[var(--color-muted)]">
+            ติดตามค่าควันดำย้อนหลัง ประมาณการลดก๊าซ CO2 และตรวจสอบสถานะความพร้อมของคนขับทุกคันในระบบ
+          </p>
+        </div>
+        <a
+          href={certificateHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-accent-hover)]"
+        >
+          <Award className="h-4 w-4" aria-hidden="true" />
+          <span>ออกใบรับรอง Green &amp; Safe Fleet</span>
+          <ExternalLink className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
+        </a>
       </div>
 
       {/* 4 KPI Summary Strip */}
@@ -158,7 +180,7 @@ export function FleetDashboardTab({
             {kpis.totalMonthlyCo2Kg.toLocaleString('th-TH')} กก.
           </p>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
-            ตัวชี้วัดความยั่งยืน ESG Scope 1
+            ตัวชี้วัด ESG Scope 1 &amp; Scope 3 (TGO 2.70)
           </p>
         </div>
 
