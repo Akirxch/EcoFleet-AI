@@ -42,9 +42,9 @@
   "vehicle_id": "70-1234",
   "driver_id": "DRV-104",
   "vehicle_analysis": {
-    "smoke_opacity_percent": 38,
+    "smoke_opacity_percent": 27,
     "engine_status": "WARNING",
-    "suspected_issue": "การเผาไหม้ไม่สมบูรณ์ คาดว่าหัวฉีดตันหรือกรองอากาศอุดตัน",
+    "suspected_issue": "การเผาไหม้ไม่สมบูรณ์ ค่าความทึบแสงเข้าใกล้เพดาน ตรอ. 30% คาดว่าหัวฉีดตันหรือกรองอากาศอุดตัน",
     "estimated_fuel_waste_thb_per_month": 5940,
     "potential_co2_reduction_kg_per_month": 486,
     "recommended_action": "นำรถเข้าศูนย์เพื่อล้างหัวฉีดภายใน 7 วัน"
@@ -58,3 +58,5 @@
   },
   "fuel_claim_approval": "APPROVED_WITH_MAINTENANCE_ALERT"
 }
+```
+> **หมายเหตุเกณฑ์ควันดำตามกฎหมาย ตรอ./กรมการขนส่งทางบก (เพดาน 30%):** `0–20% = NORMAL (เขียว)`, `21–29% = WARNING (เหลือง)`, `≥ 30% = CRITICAL (แดง - เกินกฎหมายกำหนด เสี่ยงถูกปรับสูงสุด 5,000 บาทและพ่นห้ามใช้)` และคำนวณคาร์บอนตามค่ามาตรฐาน อบก. (TGO) `2.70 kg CO₂/ลิตร`
