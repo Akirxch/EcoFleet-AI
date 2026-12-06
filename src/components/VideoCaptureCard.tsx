@@ -60,6 +60,8 @@ export function VideoCaptureCard({
   useEffect(() => {
     if (!isRecording || !streamRef.current || !liveVideoRef.current) return;
     const videoEl = liveVideoRef.current;
+    videoEl.muted = true;
+    videoEl.playsInline = true;
     videoEl.srcObject = streamRef.current;
     videoEl.play().catch(() => {});
     return () => {
@@ -69,17 +71,15 @@ export function VideoCaptureCard({
 
   useEffect(() => {
     if (!isRecording) return;
-    const timer = window.setInterval(() => {
-      setRecordSeconds((prev) => {
-        if (prev + 1 >= 6) {
-          stopRecording();
-          return 6;
-        }
-        return prev + 1;
-      });
+    if (recordSeconds >= 6) {
+      stopRecording();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setRecordSeconds((prev) => prev + 1);
     }, 1000);
-    return () => window.clearInterval(timer);
-  }, [isRecording]);
+    return () => window.clearTimeout(timer);
+  }, [isRecording, recordSeconds]);
 
   const stopRecording = () => {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
@@ -107,11 +107,15 @@ export function VideoCaptureCard({
       streamRef.current = stream;
 
       const chunks: BlobPart[] = [];
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+      const preferredMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
         ? 'video/webm;codecs=vp8,opus'
-        : 'video/webm';
+        : MediaRecorder.isTypeSupported('video/webm')
+          ? 'video/webm'
+          : '';
 
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
       recorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -119,11 +123,13 @@ export function VideoCaptureCard({
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: mimeType });
+        const outputType = recorder.mimeType || preferredMime || 'video/webm';
+        const ext = outputType.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: outputType });
         const recordedFile = new File(
           [blob],
-          `recorded_${facingMode}_${Date.now()}.webm`,
-          { type: 'video/webm' },
+          `recorded_${facingMode}_${Date.now()}.${ext}`,
+          { type: outputType },
         );
         onFileChange(recordedFile);
       };
@@ -162,6 +168,9 @@ export function VideoCaptureCard({
             autoPlay
             muted
             playsInline
+            onLoadedMetadata={(e) => {
+              e.currentTarget.play().catch(() => {});
+            }}
             className="aspect-video w-full bg-black object-cover"
           />
           <div className="flex items-center justify-between px-3 py-2 text-sm text-white">
