@@ -7,7 +7,7 @@ import type {
   VehicleSummary,
 } from '../types/ecofleet';
 
-const CLAIMS_STORAGE_KEY = 'ecofleet_claims_v1';
+const CLAIMS_STORAGE_KEY = 'ecofleet_claims_v2';
 const API_CONFIG_STORAGE_KEY = 'ecofleet_api_config_v1';
 
 export function loadClaims(): FleetClaimRecord[] {
@@ -40,6 +40,12 @@ export function resetClaimsToMock(): FleetClaimRecord[] {
   return INITIAL_MOCK_CLAIMS;
 }
 
+const VALID_MODELS: ReadonlySet<string> = new Set([
+  'gemini-4-hydrogen',
+  'gemini-4-carbon',
+  'gemini-4-neon',
+]);
+
 export function loadApiConfig(): ApiConfig {
   const envKey =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_GEMINI_API_KEY
@@ -49,15 +55,19 @@ export function loadApiConfig(): ApiConfig {
   try {
     const raw = localStorage.getItem(API_CONFIG_STORAGE_KEY);
     if (!raw) {
-      return { apiKey: envKey, model: 'gemini-2.5-flash' };
+      return { apiKey: envKey, model: 'gemini-4-hydrogen' };
     }
     const parsed = JSON.parse(raw) as Partial<ApiConfig>;
+    const model =
+      typeof parsed.model === 'string' && VALID_MODELS.has(parsed.model)
+        ? (parsed.model as ApiConfig['model'])
+        : 'gemini-4-hydrogen';
     return {
       apiKey: typeof parsed.apiKey === 'string' && parsed.apiKey.length > 0 ? parsed.apiKey : envKey,
-      model: parsed.model === 'gemini-2.5-pro' ? 'gemini-2.5-pro' : 'gemini-2.5-flash',
+      model,
     };
   } catch {
-    return { apiKey: envKey, model: 'gemini-2.5-flash' };
+    return { apiKey: envKey, model: 'gemini-4-hydrogen' };
   }
 }
 

@@ -38,12 +38,9 @@ function clamp(num: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, num));
 }
 
-function normalizeEngineStatus(value: unknown, opacity: number): EngineStatus {
-  if (value === 'NORMAL' || value === 'WARNING' || value === 'CRITICAL') {
-    return value;
-  }
-  if (opacity >= 50) return 'CRITICAL';
-  if (opacity > 30) return 'WARNING';
+function normalizeEngineStatus(_value: unknown, opacity: number): EngineStatus {
+  if (opacity >= 30) return 'CRITICAL';
+  if (opacity >= 21) return 'WARNING';
   return 'NORMAL';
 }
 
@@ -220,7 +217,7 @@ export async function analyzeWithGemini({
 - ปริมาณน้ำมันที่เติม: ${billInput.fuel_liters} ลิตร (ยอดเงิน ${billInput.fuel_cost_thb} บาท, อัตราสิ้นเปลือง ${efficiencyKmPerL} กม./ลิตร)
 
 ข้อกำหนดการประเมิน:
-1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): <= 30% จัดเป็น NORMAL (หากใกล้ 30% ให้เตือนเชิงป้องกันได้), 31-49% จัดเป็น WARNING, >= 50% จัดเป็น CRITICAL
+1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): 0-20% จัดเป็น NORMAL (สีเขียว ปกติ), 21-29% จัดเป็น WARNING (สีเหลือง เตือนเชิงป้องกันก่อนเกินเกณฑ์กฎหมาย 30%), >= 30% จัดเป็น CRITICAL (สีแดง เกินเกณฑ์มาตรฐาน ตรอ. 30%)
 2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมันดีเซลราว 33 บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ 2.68 กก. CO2/ลิตร) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
 3. ประเมิน speech_clarity_score (0-100), intoxication_risk (LOW/MEDIUM/HIGH), fatigue_indicator (NORMAL/MODERATE/HIGH), และ driver_status (PASS/REVIEW_REQUIRED/FAIL) จากหลักฐานที่ 2
 4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED

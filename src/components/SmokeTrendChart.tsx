@@ -147,14 +147,17 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
           ))}
 
           {smokePoints.map((pt, idx) => {
-            const overLimit = pt.val > 30;
+            const isCritical = pt.val >= 30;
+            const isWarning = pt.val >= 21 && pt.val < 30;
+            const dotColor = isCritical ? '#B42318' : isWarning ? '#D97706' : '#0F6E4F';
+            const textColor = isCritical ? '#B42318' : isWarning ? '#B45309' : '#111C18';
             return (
               <g key={`s-${idx}`}>
                 <circle
                   cx={pt.x}
                   cy={pt.y}
                   r="4.5"
-                  fill={overLimit ? '#B42318' : '#0F6E4F'}
+                  fill={dotColor}
                   stroke="#FFFFFF"
                   strokeWidth="1.5"
                 />
@@ -164,7 +167,7 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
                   textAnchor="middle"
                   fontSize="12"
                   fontWeight="600"
-                  fill={overLimit ? '#B42318' : '#111C18'}
+                  fill={textColor}
                 >
                   {pt.val}%
                 </text>

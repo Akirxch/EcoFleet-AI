@@ -9,7 +9,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '70-1234',
       driver_id: 'DRV-104',
       vehicle_analysis: {
-        smoke_opacity_percent: 16,
+        smoke_opacity_percent: 14,
         engine_status: 'NORMAL',
         suspected_issue: 'การเผาไหม้สมบูรณ์ ไม่พบควันดำเกินเกณฑ์และเสียงเครื่องยนต์เดินเรียบ',
         estimated_fuel_waste_thb_per_month: 0,
@@ -45,11 +45,11 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '70-1234',
       driver_id: 'DRV-104',
       vehicle_analysis: {
-        smoke_opacity_percent: 22,
+        smoke_opacity_percent: 18,
         engine_status: 'NORMAL',
-        suspected_issue: 'พบควันสีเทาจางช่วงเร่งรอบสูงสุด ยังไม่เกินมาตรฐาน ตรอ. 30%',
-        estimated_fuel_waste_thb_per_month: 1450,
-        potential_co2_reduction_kg_per_month: 118,
+        suspected_issue: 'พบควันสีเทาจางเล็กน้อยช่วงเร่งรอบสูงสุด อยู่ในเกณฑ์ปกติ (≤ 20%)',
+        estimated_fuel_waste_thb_per_month: 0,
+        potential_co2_reduction_kg_per_month: 0,
         recommended_action: 'เป่าทำความสะอาดไส้กรองอากาศในการตรวจเช็กประจำสัปดาห์',
       },
       driver_sobriety_analysis: {
@@ -81,12 +81,12 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '70-1234',
       driver_id: 'DRV-104',
       vehicle_analysis: {
-        smoke_opacity_percent: 29,
-        engine_status: 'NORMAL',
-        suspected_issue: 'ค่าความทึบแสงขยับเข้าใกล้เพดาน 30% อัตราสิ้นเปลืองเริ่มลดลง',
+        smoke_opacity_percent: 22,
+        engine_status: 'WARNING',
+        suspected_issue: 'ค่าความทึบแสงเริ่มเข้าสู่ช่วงเฝ้าระวัง (21–29%) อัตราสิ้นเปลืองเริ่มลดลง',
         estimated_fuel_waste_thb_per_month: 3120,
         potential_co2_reduction_kg_per_month: 254,
-        recommended_action: 'วางแผนตรวจเช็กไส้กรองอากาศและแรงดันหัวฉีดในรอบถัดไป',
+        recommended_action: 'วางแผนตรวจเช็กไส้กรองอากาศและแรงดันหัวฉีดภายใน 7 วัน',
       },
       driver_sobriety_analysis: {
         speech_clarity_score: 93,
@@ -95,7 +95,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
         driver_status: 'PASS',
         notes: 'พูดชัดเจน จังหวะปกติ การตอบสนองสายตาปกติ',
       },
-      fuel_claim_approval: 'APPROVED',
+      fuel_claim_approval: 'APPROVED_WITH_MAINTENANCE_ALERT',
     },
     vehicle_model: 'Isuzu FRR 210 ตู้ทึบ 6 ล้อ',
     driver_name: 'สมชาย ใจดี',
@@ -117,9 +117,9 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '70-1234',
       driver_id: 'DRV-104',
       vehicle_analysis: {
-        smoke_opacity_percent: 38,
+        smoke_opacity_percent: 27,
         engine_status: 'WARNING',
-        suspected_issue: 'การเผาไหม้ไม่สมบูรณ์ คาดว่าหัวฉีดตันหรือกรองอากาศอุดตัน',
+        suspected_issue: 'การเผาไหม้ไม่สมบูรณ์ ค่าความทึบแสงเข้าใกล้เพดาน ตรอ. 30% คาดว่าหัวฉีดตันหรือกรองอากาศอุดตัน',
         estimated_fuel_waste_thb_per_month: 5940,
         potential_co2_reduction_kg_per_month: 486,
         recommended_action: 'นำรถเข้าศูนย์เพื่อล้างหัวฉีดภายใน 7 วัน',
@@ -227,7 +227,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '71-8890',
       driver_id: 'DRV-209',
       vehicle_analysis: {
-        smoke_opacity_percent: 11,
+        smoke_opacity_percent: 14,
         engine_status: 'NORMAL',
         suspected_issue: 'เครื่องยนต์สมบูรณ์ดี ค่าความทึบแสงต่ำกว่าเกณฑ์ ตรอ. อย่างมาก',
         estimated_fuel_waste_thb_per_month: 0,
@@ -265,11 +265,11 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '72-4501',
       driver_id: 'DRV-317',
       vehicle_analysis: {
-        smoke_opacity_percent: 28,
+        smoke_opacity_percent: 19,
         engine_status: 'NORMAL',
-        suspected_issue: 'ควันเทาเข้มขึ้นเมื่อเร่งเครื่องต่อเนื่อง แต่ยังต่ำกว่าเพดาน 30%',
-        estimated_fuel_waste_thb_per_month: 2850,
-        potential_co2_reduction_kg_per_month: 232,
+        suspected_issue: 'ควันเทาจางเมื่อเร่งเครื่องต่อเนื่อง ยังอยู่ในเกณฑ์ปกติ (≤ 20%)',
+        estimated_fuel_waste_thb_per_month: 0,
+        potential_co2_reduction_kg_per_month: 0,
         recommended_action: 'ติดตามค่าควันดำในรอบเติมน้ำมันถัดไปและตรวจท่ออินเตอร์คูลเลอร์',
       },
       driver_sobriety_analysis: {
@@ -301,9 +301,9 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '72-4501',
       driver_id: 'DRV-317',
       vehicle_analysis: {
-        smoke_opacity_percent: 44,
+        smoke_opacity_percent: 28,
         engine_status: 'WARNING',
-        suspected_issue: 'ควันดำเกินมาตรฐาน ตรอ. และมีเสียงหวีดเทอร์โบผิดปกติช่วงเร่งเครื่อง',
+        suspected_issue: 'ควันเทาเข้มใกล้เพดาน ตรอ. 30% และมีเสียงหวีดเทอร์โบผิดปกติช่วงเร่งเครื่อง',
         estimated_fuel_waste_thb_per_month: 7420,
         potential_co2_reduction_kg_per_month: 605,
         recommended_action: 'นัดตรวจเช็กชุดเทอร์โบและระบบจ่ายเชื้อเพลิงภายใน 5 วัน',
@@ -337,9 +337,9 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_id: '72-4501',
       driver_id: 'DRV-317',
       vehicle_analysis: {
-        smoke_opacity_percent: 64,
+        smoke_opacity_percent: 38,
         engine_status: 'CRITICAL',
-        suspected_issue: 'ควันดำทึบเกินเกณฑ์กฎหมายอย่างรุนแรง คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
+        suspected_issue: 'ควันดำเกินเกณฑ์มาตรฐาน ตรอ. 30% เสี่ยงถูกปรับและพ่นห้ามใช้ คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
         estimated_fuel_waste_thb_per_month: 11480,
         potential_co2_reduction_kg_per_month: 940,
         recommended_action: 'งดปล่อยรถวิ่งงานทันทีและส่งซ่อมชุดเทอร์โบและหัวฉีดเร่งด่วน',
@@ -371,8 +371,8 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
 export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
   {
     id: 'preset-warning',
-    label: '70-1234 · สมชาย (เตือนควันดำ 38%)',
-    summary: 'รถบรรทุก 6 ล้อ เผาไหม้ไม่สมบูรณ์ ควันดำ 38% แต่คนขับผ่านเกณฑ์ปกติ',
+    label: '70-1234 · สมชาย (เตือนควันดำ 27%)',
+    summary: 'รถบรรทุก 6 ล้อ เริ่มเผาไหม้ไม่สมบูรณ์ ควันดำ 27% (ยังไม่เกิน 30%) แต่คนขับผ่านเกณฑ์ปกติ',
     billInput: {
       vehicle_id: '70-1234',
       vehicle_model: 'Isuzu FRR 210 ตู้ทึบ 6 ล้อ',
@@ -383,15 +383,15 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
       fuel_liters: 120,
       fuel_cost_thb: 3960,
     },
-    exhaustSampleLabel: 'snap_accel_70_1234_smoke38.mp4 (จำลอง)',
+    exhaustSampleLabel: 'snap_accel_70_1234_smoke27.mp4 (จำลอง)',
     driverSampleLabel: 'liveness_drv104_clear.mp4 (จำลอง)',
     simulatedTemplate: {
       vehicle_id: '70-1234',
       driver_id: 'DRV-104',
       vehicle_analysis: {
-        smoke_opacity_percent: 38,
+        smoke_opacity_percent: 27,
         engine_status: 'WARNING',
-        suspected_issue: 'การเผาไหม้ไม่สมบูรณ์ คาดว่าหัวฉีดตันหรือกรองอากาศอุดตัน',
+        suspected_issue: 'การเผาไหม้ไม่สมบูรณ์ ค่าความทึบแสงเข้าใกล้เพดาน ตรอ. 30% คาดว่าหัวฉีดตันหรือกรองอากาศอุดตัน',
         estimated_fuel_waste_thb_per_month: 5940,
         potential_co2_reduction_kg_per_month: 486,
         recommended_action: 'นำรถเข้าศูนย์เพื่อล้างหัวฉีดภายใน 7 วัน',
@@ -408,8 +408,8 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
   },
   {
     id: 'preset-normal',
-    label: '71-8890 · วิทยา (ปกติ 11%)',
-    summary: 'รถบรรทุก 10 ล้อ เครื่องยนต์สมบูรณ์ ควันใส 11% คนขับพร้อมปฏิบัติงาน',
+    label: '71-8890 · วิทยา (ปกติ 14%)',
+    summary: 'รถบรรทุก 10 ล้อ เครื่องยนต์สมบูรณ์ ควันใส 14% คนขับพร้อมปฏิบัติงาน',
     billInput: {
       vehicle_id: '71-8890',
       vehicle_model: 'Hino 500 Victor 10 ล้อ',
@@ -420,13 +420,13 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
       fuel_liters: 160,
       fuel_cost_thb: 5280,
     },
-    exhaustSampleLabel: 'snap_accel_71_8890_clean11.mp4 (จำลอง)',
+    exhaustSampleLabel: 'snap_accel_71_8890_clean14.mp4 (จำลอง)',
     driverSampleLabel: 'liveness_drv209_clear.mp4 (จำลอง)',
     simulatedTemplate: {
       vehicle_id: '71-8890',
       driver_id: 'DRV-209',
       vehicle_analysis: {
-        smoke_opacity_percent: 11,
+        smoke_opacity_percent: 14,
         engine_status: 'NORMAL',
         suspected_issue: 'การเผาไหม้สมบูรณ์ ควันใสต่ำกว่าเกณฑ์ ตรอ. และเสียงเครื่องยนต์เดินเรียบ',
         estimated_fuel_waste_thb_per_month: 0,
@@ -445,8 +445,8 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
   },
   {
     id: 'preset-critical',
-    label: '72-4501 · ประเสริฐ (วิกฤต 64% + เสี่ยงมึนเมา)',
-    summary: 'รถพ่วงควันดำทึบ 64% ร่วมกับคนขับพูดไม่ชัดและมีความเสี่ยงมึนเมาสูง',
+    label: '72-4501 · ประเสริฐ (วิกฤต 38% + เสี่ยงมึนเมา)',
+    summary: 'รถพ่วงควันดำ 38% เกินเกณฑ์ ตรอ. 30% ร่วมกับคนขับพูดไม่ชัดและมีความเสี่ยงมึนเมาสูง',
     billInput: {
       vehicle_id: '72-4501',
       vehicle_model: 'Fuso Fighter FN2527 รถพ่วง',
@@ -457,15 +457,15 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
       fuel_liters: 190,
       fuel_cost_thb: 6270,
     },
-    exhaustSampleLabel: 'snap_accel_72_4501_smoke64.mp4 (จำลอง)',
+    exhaustSampleLabel: 'snap_accel_72_4501_smoke38.mp4 (จำลอง)',
     driverSampleLabel: 'liveness_drv317_slurred.mp4 (จำลอง)',
     simulatedTemplate: {
       vehicle_id: '72-4501',
       driver_id: 'DRV-317',
       vehicle_analysis: {
-        smoke_opacity_percent: 64,
+        smoke_opacity_percent: 38,
         engine_status: 'CRITICAL',
-        suspected_issue: 'ควันดำทึบเกินมาตรฐานอย่างรุนแรง คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
+        suspected_issue: 'ควันดำเกินมาตรฐาน ตรอ. 30% เสี่ยงถูกปรับ 5,000 บ. คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
         estimated_fuel_waste_thb_per_month: 11480,
         potential_co2_reduction_kg_per_month: 940,
         recommended_action: 'งดปล่อยรถออกวิ่งงานและส่งซ่อมชุดเทอร์โบและหัวฉีดทันที',

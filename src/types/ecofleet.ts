@@ -99,7 +99,7 @@ export interface FleetKpis {
   attentionClaimsCount: number;
 }
 
-export type GeminiModelOption = 'gemini-2.5-flash' | 'gemini-2.5-pro';
+export type GeminiModelOption = 'gemini-4-hydrogen' | 'gemini-4-carbon' | 'gemini-4-neon';
 
 export interface ApiConfig {
   apiKey: string;

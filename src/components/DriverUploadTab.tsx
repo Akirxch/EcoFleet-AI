@@ -595,9 +595,9 @@ export function DriverUploadTab({
                     <div className="relative mt-2 h-3 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
                       <div
                         className={`h-full rounded-full transition-transform ${
-                          latestAnalysis.vehicle_analysis.smoke_opacity_percent >= 50
+                          latestAnalysis.vehicle_analysis.smoke_opacity_percent >= 30
                             ? 'bg-[#B42318]'
-                            : latestAnalysis.vehicle_analysis.smoke_opacity_percent > 30
+                            : latestAnalysis.vehicle_analysis.smoke_opacity_percent >= 21
                               ? 'bg-[#D97706]'
                               : 'bg-[#0F7653]'
                         }`}

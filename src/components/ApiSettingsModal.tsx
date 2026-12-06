@@ -96,8 +96,15 @@ export function ApiSettingsModal({
               onChange={(e) => setModel(e.target.value as GeminiModelOption)}
               className="mt-2 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] focus:border-[var(--color-accent)] focus:outline-none"
             >
-              <option value="gemini-2.5-flash">gemini-2.5-flash (รวดเร็ว เหมาะกับงานฟลีท)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (วิเคราะห์เชิงลึก)</option>
+              <option value="gemini-4-hydrogen">
+                gemini-4-hydrogen (แนะนำ — เร็ว ประหยัด เหมาะกับวิเคราะห์วิดีโอฟลีท)
+              </option>
+              <option value="gemini-4-carbon">
+                gemini-4-carbon (วิเคราะห์เชิงลึกและความเสี่ยงซับซ้อน)
+              </option>
+              <option value="gemini-4-neon">
+                gemini-4-neon (Frontier Reasoning / Fleet Audit)
+              </option>
             </select>
           </div>
 
