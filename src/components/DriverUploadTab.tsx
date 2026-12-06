@@ -5,6 +5,8 @@ import {
   Copy,
   FileImage,
   Loader2,
+  Lock,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -53,6 +55,7 @@ export function DriverUploadTab({
   const [latestRecord, setLatestRecord] = useState<FleetClaimRecord | null>(null);
   const [showRawJson, setShowRawJson] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [strictLiveOnly, setStrictLiveOnly] = useState(false);
 
   const receiptInputRef = useRef<HTMLInputElement>(null);
 
@@ -446,12 +449,65 @@ export function DriverUploadTab({
           </section>
 
           <section className="space-y-4">
+            <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                {strictLiveOnly ? (
+                  <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-accent)]" />
+                ) : (
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-muted)]" />
+                )}
+                <div>
+                  <p className="text-sm font-semibold text-[var(--color-ink)]">
+                    โหมดการส่งหลักฐานวิดีโอ (Anti-Spoofing Control)
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+                    {strictLiveOnly
+                      ? 'โหมดใช้งานจริง: ปิดปุ่มอัปโหลดไฟล์จากเครื่อง บังคับถ่ายสด 6 วินาที + ฝัง GPS และเวลาปัจจุบันเพื่อป้องกันการสวมคลิปเก่า'
+                      : 'โหมดทดสอบ/เดโม: อนุญาตให้อัปโหลดไฟล์ตัวอย่างเพื่อทดสอบระบบ และสลับเป็นโหมดกันโกงได้ทุกเมื่อ'}
+                  </p>
+                </div>
+              </div>
+              <div
+                role="group"
+                aria-label="เลือกโหมดการส่งหลักฐาน"
+                className="inline-flex shrink-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!strictLiveOnly}
+                  onClick={() => setStrictLiveOnly(false)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    !strictLiveOnly
+                      ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-xs'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  โหมดทดสอบ (Demo)
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={strictLiveOnly}
+                  onClick={() => setStrictLiveOnly(true)}
+                  className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    strictLiveOnly
+                      ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>โหมดจริง (กันโกง)</span>
+                </button>
+              </div>
+            </div>
+
             <VideoCaptureCard
               title="คลิปที่ 1: วิดีโอท่อไอเสียขณะเร่งเครื่อง (Snap-Acceleration Test)"
-              description="อัปโหลดไฟล์ .mp4 หรือถ่ายคลิป 5 ถึง 10 วินาทีขณะเบิ้ลเครื่องเพื่อตรวจความทึบแสงควันดำเทียบเกณฑ์ ตรอ. 30% และเสียงเครื่องยนต์"
+              description="ถ่ายคลิป 6 วินาทีขณะเบิ้ลเครื่อง (หรืออัปโหลดไฟล์ในโหมดทดสอบ) เพื่อตรวจความทึบแสงควันดำเทียบเกณฑ์ ตรอ. 30% และบันทึกเสียงเครื่องยนต์แบบ Raw ไม่ตัดเสียง"
               file={exhaustFile}
               onFileChange={setExhaustFile}
               accept="video/mp4,video/webm,video/quicktime,video/*"
+              strictLiveOnly={strictLiveOnly}
+              audioMode="engine"
               sampleLabel={selectedPreset.exhaustSampleLabel}
               facingMode="environment"
             />
@@ -468,10 +524,12 @@ export function DriverUploadTab({
 
               <VideoCaptureCard
                 title="คลิปที่ 2: วิดีโอหรือเสียงคนขับพูดรายงานตัว (Sobriety & Liveness)"
-                description="อัปโหลดไฟล์ .mp4 ความยาว 5 วินาที หรือถ่ายคลิปหน้าตรงเพื่อวิเคราะห์ความชัดของการพูด สบตา อาการมึนเมา และความอ่อนล้า"
+                description="ถ่ายคลิปหน้าตรง 6 วินาที (หรืออัปโหลดไฟล์ในโหมดทดสอบ) เพื่อวิเคราะห์ความชัดของการพูด สบตา อาการมึนเมา และความอ่อนล้า"
                 file={driverFile}
                 onFileChange={setDriverFile}
                 accept="video/mp4,video/webm,video/quicktime,video/*,audio/*"
+                strictLiveOnly={strictLiveOnly}
+                audioMode="speech"
                 sampleLabel={selectedPreset.driverSampleLabel}
                 facingMode="user"
               />
