@@ -20,17 +20,18 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
   }
 
   const width = 640;
-  const height = 220;
-  const padLeft = 44;
+  const height = 240;
+  const padLeft = 48;
   const padRight = 24;
-  const padTop = 20;
-  const padBottom = 34;
+  const padTop = 22;
+  const padBottom = 36;
+  const plotPadX = 28;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
   const getX = (index: number) => {
     if (chronological.length === 1) return padLeft + plotW / 2;
-    return padLeft + (index / (chronological.length - 1)) * plotW;
+    return padLeft + plotPadX + (index / (chronological.length - 1)) * (plotW - plotPadX * 2);
   };
 
   const getY = (val: number) => {
@@ -58,8 +59,6 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
   const clarityPath = clarityPoints
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
     .join(' ');
-
-  const thresholdY = getY(30);
 
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
@@ -108,9 +107,10 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
                   y={y + 4}
                   textAnchor="end"
                   fontSize="12"
+                  fontWeight={tick === 30 ? '600' : undefined}
                   fill={tick === 30 ? '#B42318' : '#4A5D55'}
                 >
-                  {tick}
+                  {tick === 30 ? '30%' : tick}
                 </text>
               </g>
             );
@@ -151,6 +151,11 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
             const isWarning = pt.val >= 21 && pt.val < 30;
             const dotColor = isCritical ? '#B42318' : isWarning ? '#D97706' : '#0F6E4F';
             const textColor = isCritical ? '#B42318' : isWarning ? '#B45309' : '#111C18';
+            const clarityY = clarityPoints[idx].y;
+            const placeBelow =
+              (pt.val >= 16 && pt.val < 30) ||
+              (pt.val >= 30 && clarityY < pt.y && pt.y - clarityY < 26);
+            const labelY = placeBelow ? pt.y + 18 : pt.y - 11;
             return (
               <g key={`s-${idx}`}>
                 <circle
@@ -163,11 +168,15 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
                 />
                 <text
                   x={pt.x}
-                  y={pt.y - 10}
+                  y={labelY}
                   textAnchor="middle"
                   fontSize="12"
                   fontWeight="600"
                   fill={textColor}
+                  stroke="#FFFFFF"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
                 >
                   {pt.val}%
                 </text>
@@ -183,16 +192,6 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
               </g>
             );
           })}
-
-          <text
-            x={width - padRight}
-            y={thresholdY - 6}
-            textAnchor="end"
-            fontSize="11"
-            fill="#B42318"
-          >
-            เกณฑ์ ตรอ. 30%
-          </text>
         </svg>
       </div>
     </div>
