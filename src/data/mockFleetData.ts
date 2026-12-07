@@ -85,7 +85,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
         engine_status: 'WARNING',
         suspected_issue: 'ค่าความทึบแสงเริ่มเข้าสู่ช่วงเฝ้าระวัง (21–29%) อัตราสิ้นเปลืองเริ่มลดลง',
         estimated_fuel_waste_thb_per_month: 3120,
-        potential_co2_reduction_kg_per_month: 255,
+        potential_co2_reduction_kg_per_month: 254,
         recommended_action: 'วางแผนตรวจเช็กไส้กรองอากาศและแรงดันหัวฉีดภายใน 7 วัน',
       },
       driver_sobriety_analysis: {
@@ -305,7 +305,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
         engine_status: 'WARNING',
         suspected_issue: 'ควันเทาเข้มใกล้เพดาน ตรอ. 30% และมีเสียงหวีดเทอร์โบผิดปกติช่วงเร่งเครื่อง',
         estimated_fuel_waste_thb_per_month: 7420,
-        potential_co2_reduction_kg_per_month: 607,
+        potential_co2_reduction_kg_per_month: 605,
         recommended_action: 'นัดตรวจเช็กชุดเทอร์โบและระบบจ่ายเชื้อเพลิงภายใน 5 วัน',
       },
       driver_sobriety_analysis: {
@@ -341,7 +341,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
         engine_status: 'CRITICAL',
         suspected_issue: 'ควันดำเกินเกณฑ์มาตรฐาน ตรอ. 30% เสี่ยงถูกปรับและพ่นห้ามใช้ คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
         estimated_fuel_waste_thb_per_month: 11480,
-        potential_co2_reduction_kg_per_month: 939,
+        potential_co2_reduction_kg_per_month: 940,
         recommended_action: 'งดปล่อยรถวิ่งงานทันทีและส่งซ่อมชุดเทอร์โบและหัวฉีดเร่งด่วน',
       },
       driver_sobriety_analysis: {
@@ -467,7 +467,7 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
         engine_status: 'CRITICAL',
         suspected_issue: 'ควันดำเกินมาตรฐาน ตรอ. 30% เสี่ยงถูกปรับ 5,000 บ. คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
         estimated_fuel_waste_thb_per_month: 11480,
-        potential_co2_reduction_kg_per_month: 939,
+        potential_co2_reduction_kg_per_month: 940,
         recommended_action: 'งดปล่อยรถออกวิ่งงานและส่งซ่อมชุดเทอร์โบและหัวฉีดทันที',
       },
       driver_sobriety_analysis: {

@@ -14,13 +14,6 @@ import type {
 const INLINE_LIMIT_BYTES = 12 * 1024 * 1024;
 const FILE_POLL_INTERVAL_MS = 1500;
 const FILE_POLL_TIMEOUT_MS = 60000;
-const DIESEL_PRICE_THB_PER_LITER = 33;
-const TGO_CO2_KG_PER_LITER = 2.7;
-
-function calculateDeterministicCo2Kg(fuelWasteThbPerMonth: number): number {
-  if (fuelWasteThbPerMonth <= 0 || Number.isNaN(fuelWasteThbPerMonth)) return 0;
-  return Math.round((fuelWasteThbPerMonth / DIESEL_PRICE_THB_PER_LITER) * TGO_CO2_KG_PER_LITER);
-}
 
 export interface AnalyzeWithGeminiParams {
   apiKey: string;
@@ -225,7 +218,7 @@ export async function analyzeWithGemini({
 
 ข้อกำหนดการประเมิน:
 1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): 0-20% จัดเป็น NORMAL (สีเขียว ปกติ), 21-29% จัดเป็น WARNING (สีเหลือง เตือนเชิงป้องกันก่อนเกินเกณฑ์กฎหมาย 30%), >= 30% จัดเป็น CRITICAL (สีแดง เกินเกณฑ์มาตรฐาน ตรอ. 30%)
-2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมันดีเซลราว 33 บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ 2.70 กก. CO2/ลิตร ตามค่ามาตรฐาน อบก. / TGO) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
+2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมันดีเซลราว 33 บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ 2.68 กก. CO2/ลิตร) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
 3. ประเมิน speech_clarity_score (0-100), intoxication_risk (LOW/MEDIUM/HIGH), fatigue_indicator (NORMAL/MODERATE/HIGH), และ driver_status (PASS/REVIEW_REQUIRED/FAIL) จากหลักฐานที่ 2
 4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED
 5. เขียนคำอธิบายใน suspected_issue, recommended_action และ notes เป็นภาษาไทยที่กระชับ ชัดเจน เชิงวิศวกรรมและความปลอดภัย`;
@@ -326,12 +319,6 @@ export async function analyzeWithGemini({
   );
   const speechClarity = Math.round(clamp(Number(dsa.speech_clarity_score ?? 85), 0, 100));
 
-  const estimatedFuelWasteThb = Math.max(
-    0,
-    Math.round(Number(va.estimated_fuel_waste_thb_per_month ?? 0)),
-  );
-  const deterministicCo2ReductionKg = calculateDeterministicCo2Kg(estimatedFuelWasteThb);
-
   const now = new Date();
   return {
     claim_id: generateClaimId(now),
@@ -342,8 +329,14 @@ export async function analyzeWithGemini({
       smoke_opacity_percent: smokeOpacity,
       engine_status: engineStatus,
       suspected_issue: String(va.suspected_issue || 'ตรวจสอบผลการเผาไหม้เรียบร้อยแล้ว'),
-      estimated_fuel_waste_thb_per_month: estimatedFuelWasteThb,
-      potential_co2_reduction_kg_per_month: deterministicCo2ReductionKg,
+      estimated_fuel_waste_thb_per_month: Math.max(
+        0,
+        Math.round(Number(va.estimated_fuel_waste_thb_per_month ?? 0)),
+      ),
+      potential_co2_reduction_kg_per_month: Math.max(
+        0,
+        Math.round(Number(va.potential_co2_reduction_kg_per_month ?? 0)),
+      ),
       recommended_action: String(va.recommended_action || 'ติดตามการใช้งานตามรอบบำรุงรักษา'),
     },
     driver_sobriety_analysis: {
@@ -384,9 +377,6 @@ export async function runMockSimulation(
 
   const now = new Date();
   const tpl = matchedPreset.simulatedTemplate;
-  const scaledFuelWasteThb = Math.round(
-    tpl.vehicle_analysis.estimated_fuel_waste_thb_per_month * scaleFactor,
-  );
 
   return {
     claim_id: generateClaimId(now),
@@ -395,8 +385,12 @@ export async function runMockSimulation(
     driver_id: billInput.driver_id,
     vehicle_analysis: {
       ...tpl.vehicle_analysis,
-      estimated_fuel_waste_thb_per_month: scaledFuelWasteThb,
-      potential_co2_reduction_kg_per_month: calculateDeterministicCo2Kg(scaledFuelWasteThb),
+      estimated_fuel_waste_thb_per_month: Math.round(
+        tpl.vehicle_analysis.estimated_fuel_waste_thb_per_month * scaleFactor,
+      ),
+      potential_co2_reduction_kg_per_month: Math.round(
+        tpl.vehicle_analysis.potential_co2_reduction_kg_per_month * scaleFactor,
+      ),
     },
     driver_sobriety_analysis: {
       ...tpl.driver_sobriety_analysis,

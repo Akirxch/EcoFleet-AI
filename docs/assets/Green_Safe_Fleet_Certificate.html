@@ -699,45 +699,14 @@
     const scaleSelect = document.getElementById("scaleSelect");
     const companyInput = document.getElementById("companyInput");
 
-    function applyPreset(p) {
-      if (!p) return;
+    scaleSelect.addEventListener("change", () => {
+      const p = presets[scaleSelect.value];
       document.getElementById("displayTrucks").textContent = p.trucks;
       document.getElementById("kpiCo2e").textContent = p.co2e;
       document.getElementById("kpiCo2Sub").textContent = p.co2Sub;
       document.getElementById("kpiDiesel").textContent = p.diesel;
       document.getElementById("kpiTrees").textContent = p.trees;
       document.getElementById("kpiChecks").textContent = p.checks;
-    }
-
-    const params = new URLSearchParams(window.location.search);
-    const liveVehicles = Number(params.get("liveVehicles"));
-    const liveCo2KgMonth = Number(params.get("liveCo2KgMonth"));
-    const liveWasteThbMonth = Number(params.get("liveWasteThbMonth"));
-    const liveClaims = Number(params.get("liveClaims"));
-
-    if (Number.isFinite(liveVehicles) && liveVehicles > 0 && Number.isFinite(liveCo2KgMonth)) {
-      const annualDieselLiters = liveWasteThbMonth > 0 ? Math.round((liveWasteThbMonth / 33) * 12) : Math.round((liveCo2KgMonth / 2.7) * 12);
-      const annualCo2Tons = (liveCo2KgMonth * 12) / 1000;
-      const annualCo2eTons = (annualDieselLiters * 2.7078) / 1000;
-      const equivTrees = Math.round((annualCo2Tons * 1000) / 9.5);
-      presets.live = {
-        trucks: `${liveVehicles.toLocaleString("th-TH")} คัน (ข้อมูลสดจาก Dashboard)`,
-        co2e: `${annualCo2eTons.toFixed(2)} tCO₂e`,
-        co2Sub: `${annualCo2Tons.toFixed(2)} ตัน CO₂ / ปี (${liveCo2KgMonth.toLocaleString("th-TH")} กก./ด.)`,
-        diesel: `${annualDieselLiters.toLocaleString("th-TH")} ลิตร`,
-        trees: `เทียบเท่าปลูกต้นไม้ ~${equivTrees.toLocaleString("th-TH")} ต้น`,
-        checks: `บันทึกตรวจในระบบ ${Number.isFinite(liveClaims) && liveClaims > 0 ? liveClaims.toLocaleString("th-TH") : liveVehicles * 10} รายการ`
-      };
-      const opt = document.createElement("option");
-      opt.value = "live";
-      opt.textContent = `ฟลีทสดจาก Dashboard (${liveVehicles} คัน / ปี)`;
-      scaleSelect.insertBefore(opt, scaleSelect.firstChild);
-      scaleSelect.value = "live";
-      applyPreset(presets.live);
-    }
-
-    scaleSelect.addEventListener("change", () => {
-      applyPreset(presets[scaleSelect.value]);
     });
 
     companyInput.addEventListener("input", () => {
