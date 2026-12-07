@@ -1,22 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Car,
   Check,
   Copy,
   FileImage,
   Loader2,
   Lock,
+  PenLine,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { MOCK_SCENARIO_PRESETS } from '../data/mockFleetData';
-import { analyzeWithGemini, runMockSimulation } from '../services/geminiService';
+import {
+  analyzeWithGemini,
+  buildVerificationPhrase,
+  runMockSimulation,
+} from '../services/geminiService';
 import type {
   ApiConfig,
   EcoFleetAnalysisResult,
   FleetClaimRecord,
   FuelBillInput,
+  FuelType,
+  VehicleCategory,
 } from '../types/ecofleet';
 import {
   ApprovalStatusCell,
@@ -33,6 +41,21 @@ interface DriverUploadTabProps {
   onClaimRecorded: (record: FleetClaimRecord) => void;
   onGoToDashboard: (vehicleId: string) => void;
 }
+
+const CUSTOM_PRESET_ID = 'custom-vehicle';
+
+const DEFAULT_CUSTOM_BILL_INPUT: FuelBillInput = {
+  vehicle_id: '',
+  vehicle_model: '',
+  driver_id: 'TEST-01',
+  driver_name: '',
+  previous_odometer_km: 45000,
+  odometer_km: 45420,
+  fuel_liters: 35,
+  fuel_cost_thb: 1260,
+  vehicle_category: 'PERSONAL_CAR',
+  fuel_type: 'GASOLINE',
+};
 
 export function DriverUploadTab({
   apiConfig,
@@ -69,6 +92,7 @@ export function DriverUploadTab({
     return () => URL.revokeObjectURL(url);
   }, [receiptFile]);
 
+  const isCustomMode = selectedPresetId === CUSTOM_PRESET_ID;
   const selectedPreset =
     MOCK_SCENARIO_PRESETS.find((item) => item.id === selectedPresetId) ??
     MOCK_SCENARIO_PRESETS[0];
@@ -78,34 +102,73 @@ export function DriverUploadTab({
     billInput.fuel_liters > 0 ? Number((distanceKm / billInput.fuel_liters).toFixed(2)) : 0;
 
   const handleSelectPreset = (presetId: string) => {
+    if (presetId === CUSTOM_PRESET_ID) {
+      setSelectedPresetId(CUSTOM_PRESET_ID);
+      setBillInput(DEFAULT_CUSTOM_BILL_INPUT);
+      setErrorMessage(null);
+      return;
+    }
     const preset = MOCK_SCENARIO_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     setSelectedPresetId(preset.id);
-    setBillInput(preset.billInput);
+    setBillInput({
+      ...preset.billInput,
+      vehicle_category: preset.billInput.vehicle_category ?? 'COMMERCIAL_FLEET',
+      fuel_type: preset.billInput.fuel_type ?? 'DIESEL',
+    });
     setErrorMessage(null);
   };
 
+  const getNormalizedBillInput = (): FuelBillInput | null => {
+    const trimmedVehicleId = billInput.vehicle_id.trim();
+    if (!trimmedVehicleId) {
+      setErrorMessage('กรุณากรอกทะเบียนรถก่อนเริ่มวิเคราะห์ (เช่น 1กข-1234 กทม.)');
+      return null;
+    }
+
+    const category: VehicleCategory = billInput.vehicle_category ?? 'COMMERCIAL_FLEET';
+    const fuelType: FuelType = billInput.fuel_type ?? 'DIESEL';
+
+    return {
+      ...billInput,
+      vehicle_id: trimmedVehicleId,
+      vehicle_model:
+        billInput.vehicle_model.trim() ||
+        (category === 'PERSONAL_CAR' ? 'รถยนต์ส่วนบุคคล' : 'รถเชิงพาณิชย์'),
+      driver_id: billInput.driver_id.trim() || 'CUSTOM-01',
+      driver_name: billInput.driver_name.trim() || 'ผู้ทดสอบ (Custom)',
+      vehicle_category: category,
+      fuel_type: fuelType,
+    };
+  };
+
   const buildRecord = (
+    input: FuelBillInput,
     analysis: EcoFleetAnalysisResult,
     source: 'GEMINI_API' | 'MOCK_SIMULATION',
   ): FleetClaimRecord => ({
     analysis,
-    vehicle_model: billInput.vehicle_model,
-    driver_name: billInput.driver_name,
-    previous_odometer_km: billInput.previous_odometer_km,
-    odometer_km: billInput.odometer_km,
-    fuel_liters: billInput.fuel_liters,
-    fuel_cost_thb: billInput.fuel_cost_thb,
+    vehicle_model: input.vehicle_model,
+    driver_name: input.driver_name,
+    previous_odometer_km: input.previous_odometer_km,
+    odometer_km: input.odometer_km,
+    fuel_liters: input.fuel_liters,
+    fuel_cost_thb: input.fuel_cost_thb,
     fuel_efficiency_km_per_l: efficiencyKmPerL,
     analysis_source: source,
-    exhaust_file_name: exhaustFile?.name ?? selectedPreset.exhaustSampleLabel,
-    driver_file_name: driverFile?.name ?? selectedPreset.driverSampleLabel,
+    exhaust_file_name:
+      exhaustFile?.name ?? (isCustomMode ? 'custom_exhaust_video' : selectedPreset.exhaustSampleLabel),
+    driver_file_name:
+      driverFile?.name ?? (isCustomMode ? 'custom_driver_video' : selectedPreset.driverSampleLabel),
     receipt_file_name: receiptFile?.name,
     manager_reviewed: false,
   });
 
   const handleAnalyzeWithGemini = async () => {
     setErrorMessage(null);
+
+    const normalizedInput = getNormalizedBillInput();
+    if (!normalizedInput) return;
 
     if (!apiConfig.apiKey.trim()) {
       setErrorMessage(
@@ -126,13 +189,13 @@ export function DriverUploadTab({
       const result = await analyzeWithGemini({
         apiKey: apiConfig.apiKey,
         model: apiConfig.model,
-        billInput,
+        billInput: normalizedInput,
         exhaustFile,
         driverFile,
         receiptFile,
         onProgress: setProgressMessage,
       });
-      const record = buildRecord(result, 'GEMINI_API');
+      const record = buildRecord(normalizedInput, result, 'GEMINI_API');
       setLatestRecord(record);
       onClaimRecorded(record);
     } catch (err) {
@@ -147,15 +210,18 @@ export function DriverUploadTab({
 
   const handleMockSimulate = async () => {
     setErrorMessage(null);
+    const normalizedInput = getNormalizedBillInput();
+    if (!normalizedInput) return;
+
     setIsAnalyzing(true);
     setProgressMessage('กำลังจำลองการวิเคราะห์จากชุดข้อมูลตัวอย่าง...');
     try {
       const result = await runMockSimulation(
-        billInput,
+        normalizedInput,
         selectedPresetId,
         setProgressMessage,
       );
-      const record = buildRecord(result, 'MOCK_SIMULATION');
+      const record = buildRecord(normalizedInput, result, 'MOCK_SIMULATION');
       setLatestRecord(record);
       onClaimRecorded(record);
     } finally {
@@ -187,12 +253,12 @@ export function DriverUploadTab({
 
         <div className="w-full lg:w-auto">
           <p className="mb-1.5 text-sm font-medium text-[var(--color-muted)]">
-            เลือกข้อมูลรถตัวอย่าง 3 คันเพื่อทดสอบทันที
+            เลือกรถตัวอย่าง 3 คัน หรือกำหนดข้อมูลรถเอง (Custom)
           </p>
           <div
             role="radiogroup"
-            aria-label="เลือกรถตัวอย่าง"
-            className="flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-1 sm:flex-row"
+            aria-label="เลือกรถตัวอย่างหรือกำหนดเอง"
+            className="flex flex-col flex-wrap gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-1 sm:flex-row"
           >
             {MOCK_SCENARIO_PRESETS.map((preset) => {
               const active = preset.id === selectedPresetId;
@@ -213,6 +279,20 @@ export function DriverUploadTab({
                 </button>
               );
             })}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isCustomMode}
+              onClick={() => handleSelectPreset(CUSTOM_PRESET_ID)}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm font-medium transition-colors ${
+                isCustomMode
+                  ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                  : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+              }`}
+            >
+              <PenLine className="h-3.5 w-3.5" />
+              <span>กำหนดเอง (Custom)</span>
+            </button>
           </div>
         </div>
       </div>
@@ -221,12 +301,90 @@ export function DriverUploadTab({
         {/* Left Column: Inputs */}
         <div className="space-y-6 lg:col-span-7">
           <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-            <h2 className="text-lg font-semibold text-[var(--color-ink)]">
-              ข้อมูลรถ คนขับ และบิลเติมน้ำมัน
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-[var(--color-ink)]">
+                ข้อมูลรถ คนขับ และบิลเติมน้ำมัน
+              </h2>
+              {isCustomMode && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-xs font-semibold text-[#0F6E4F]">
+                  <Car className="h-3.5 w-3.5" />
+                  <span>โหมดกรอกข้อมูลรถเอง (รองรับรถยนต์ส่วนบุคคล)</span>
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
-              {selectedPreset.summary}
+              {isCustomMode
+                ? 'กรอกทะเบียน รุ่นรถ ชื่อผู้ขับขี่ และเลือกประเภทเชื้อเพลิงของรถที่ต้องการทดสอบ (เช่น รถยนต์ส่วนบุคคลของเพื่อน) ระบบจะส่งบริบทนี้ให้ Gemini วิเคราะห์พร้อมบันทึกเข้าแดชบอร์ด'
+                : selectedPreset.summary}
             </p>
+
+            {isCustomMode && (
+              <div className="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5 sm:grid-cols-2">
+                <div>
+                  <span className="block text-xs font-semibold text-[var(--color-muted)]">
+                    ประเภทรถ
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBillInput({ ...billInput, vehicle_category: 'PERSONAL_CAR' })
+                      }
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        (billInput.vehicle_category ?? 'PERSONAL_CAR') === 'PERSONAL_CAR'
+                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                      }`}
+                    >
+                      รถยนต์ส่วนบุคคล
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBillInput({ ...billInput, vehicle_category: 'COMMERCIAL_FLEET' })
+                      }
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        billInput.vehicle_category === 'COMMERCIAL_FLEET'
+                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                      }`}
+                    >
+                      รถบรรทุก / ฟลีท
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-semibold text-[var(--color-muted)]">
+                    ประเภทเชื้อเพลิง
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setBillInput({ ...billInput, fuel_type: 'GASOLINE' })}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        (billInput.fuel_type ?? 'GASOLINE') === 'GASOLINE'
+                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                      }`}
+                    >
+                      เบนซิน / แก๊สโซฮอล์
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBillInput({ ...billInput, fuel_type: 'DIESEL' })}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        billInput.fuel_type === 'DIESEL'
+                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                      }`}
+                    >
+                      ดีเซล
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -239,6 +397,7 @@ export function DriverUploadTab({
                 <input
                   id="vehicle-id"
                   type="text"
+                  placeholder="เช่น 1กข-1234 กทม."
                   value={billInput.vehicle_id}
                   onChange={(e) =>
                     setBillInput({ ...billInput, vehicle_id: e.target.value })
@@ -257,6 +416,7 @@ export function DriverUploadTab({
                 <input
                   id="vehicle-model"
                   type="text"
+                  placeholder="เช่น Honda Civic / Toyota Yaris (รถยนต์ส่วนบุคคล)"
                   value={billInput.vehicle_model}
                   onChange={(e) =>
                     setBillInput({ ...billInput, vehicle_model: e.target.value })
@@ -270,11 +430,14 @@ export function DriverUploadTab({
                   htmlFor="driver-id"
                   className="block text-sm font-medium text-[var(--color-ink)]"
                 >
-                  รหัสพนักงาน
+                  {billInput.vehicle_category === 'PERSONAL_CAR'
+                    ? 'รหัสอ้างอิง / ผู้ทดสอบ'
+                    : 'รหัสพนักงาน'}
                 </label>
                 <input
                   id="driver-id"
                   type="text"
+                  placeholder="เช่น TEST-01"
                   value={billInput.driver_id}
                   onChange={(e) =>
                     setBillInput({ ...billInput, driver_id: e.target.value })
@@ -288,11 +451,14 @@ export function DriverUploadTab({
                   htmlFor="driver-name"
                   className="block text-sm font-medium text-[var(--color-ink)]"
                 >
-                  ชื่อคนขับ
+                  {billInput.vehicle_category === 'PERSONAL_CAR'
+                    ? 'ชื่อผู้ขับขี่ / เจ้าของรถ'
+                    : 'ชื่อคนขับ'}
                 </label>
                 <input
                   id="driver-name"
                   type="text"
+                  placeholder="เช่น ชื่อคนขับ / ผู้ทดสอบ"
                   value={billInput.driver_name}
                   onChange={(e) =>
                     setBillInput({ ...billInput, driver_name: e.target.value })
@@ -508,7 +674,7 @@ export function DriverUploadTab({
               accept="video/mp4,video/webm,video/quicktime,video/*"
               strictLiveOnly={strictLiveOnly}
               audioMode="engine"
-              sampleLabel={selectedPreset.exhaustSampleLabel}
+              sampleLabel={isCustomMode ? undefined : selectedPreset.exhaustSampleLabel}
               facingMode="environment"
             />
 
@@ -518,7 +684,7 @@ export function DriverUploadTab({
                   ประโยคยืนยันตัวตนที่คนขับต้องพูดในคลิปที่ 2
                 </p>
                 <p className="mt-1 text-base font-semibold text-[var(--color-ink)]">
-                  "รหัสพนักงาน {billInput.driver_id} ทะเบียน {billInput.vehicle_id} พร้อมปฏิบัติหน้าที่ครับ"
+                  "{buildVerificationPhrase(billInput)}"
                 </p>
               </div>
 
@@ -530,7 +696,7 @@ export function DriverUploadTab({
                 accept="video/mp4,video/webm,video/quicktime,video/*,audio/*"
                 strictLiveOnly={strictLiveOnly}
                 audioMode="speech"
-                sampleLabel={selectedPreset.driverSampleLabel}
+                sampleLabel={isCustomMode ? undefined : selectedPreset.driverSampleLabel}
                 facingMode="user"
               />
             </div>

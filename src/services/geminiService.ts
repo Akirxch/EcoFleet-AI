@@ -7,6 +7,7 @@ import type {
   FatigueIndicator,
   FuelBillInput,
   FuelClaimApproval,
+  FuelType,
   GeminiModelOption,
   IntoxicationRisk,
 } from '../types/ecofleet';
@@ -16,10 +17,29 @@ const FILE_POLL_INTERVAL_MS = 1500;
 const FILE_POLL_TIMEOUT_MS = 60000;
 const DIESEL_PRICE_THB_PER_LITER = 33;
 const TGO_CO2_KG_PER_LITER = 2.7;
+const GASOLINE_PRICE_THB_PER_LITER = 36;
+const TGO_GASOLINE_CO2_KG_PER_LITER = 2.31;
 
-function calculateDeterministicCo2Kg(fuelWasteThbPerMonth: number): number {
+function calculateDeterministicCo2Kg(
+  fuelWasteThbPerMonth: number,
+  fuelType: FuelType = 'DIESEL',
+): number {
   if (fuelWasteThbPerMonth <= 0 || Number.isNaN(fuelWasteThbPerMonth)) return 0;
-  return Math.round((fuelWasteThbPerMonth / DIESEL_PRICE_THB_PER_LITER) * TGO_CO2_KG_PER_LITER);
+  const pricePerLiter =
+    fuelType === 'GASOLINE' ? GASOLINE_PRICE_THB_PER_LITER : DIESEL_PRICE_THB_PER_LITER;
+  const tgoFactor =
+    fuelType === 'GASOLINE' ? TGO_GASOLINE_CO2_KG_PER_LITER : TGO_CO2_KG_PER_LITER;
+  return Math.round((fuelWasteThbPerMonth / pricePerLiter) * tgoFactor);
+}
+
+export function buildVerificationPhrase(billInput: FuelBillInput): string {
+  const plate = billInput.vehicle_id.trim() || '(ระบุทะเบียนรถ)';
+  if (billInput.vehicle_category === 'PERSONAL_CAR') {
+    const driver = billInput.driver_name.trim() || 'ผู้ทดสอบ';
+    return `ผู้ขับขี่ ${driver} ทะเบียน ${plate} พร้อมทดสอบระบบครับ`;
+  }
+  const driverId = billInput.driver_id.trim() || 'DRV-001';
+  return `รหัสพนักงาน ${driverId} ทะเบียน ${plate} พร้อมปฏิบัติหน้าที่ครับ`;
 }
 
 export interface AnalyzeWithGeminiParams {
@@ -202,30 +222,42 @@ export async function analyzeWithGemini({
     }
   };
 
+  const verificationPhrase = buildVerificationPhrase(billInput);
+  const vehicleCategory = billInput.vehicle_category ?? 'COMMERCIAL_FLEET';
+  const fuelType: FuelType = billInput.fuel_type ?? 'DIESEL';
+  const vehicleCategoryLabel =
+    vehicleCategory === 'PERSONAL_CAR' ? 'รถยนต์ส่วนบุคคล' : 'รถเชิงพาณิชย์ในฟลีท';
+  const fuelTypeLabel = fuelType === 'GASOLINE' ? 'เบนซิน / แก๊สโซฮอล์' : 'ดีเซล';
+  const fuelPricePerLiter =
+    fuelType === 'GASOLINE' ? GASOLINE_PRICE_THB_PER_LITER : DIESEL_PRICE_THB_PER_LITER;
+  const tgoFactor =
+    fuelType === 'GASOLINE' ? TGO_GASOLINE_CO2_KG_PER_LITER : TGO_CO2_KG_PER_LITER;
+
   await attachMedia(
     'หลักฐานที่ 1: คลิปวิดีโอท่อไอเสียขณะเร่งเครื่อง (Snap-Acceleration Test) ใช้ประเมินค่าความทึบแสงควันดำเทียบมาตรฐาน ตรอ. 30% และฟังเสียงเครื่องยนต์เพื่อวิเคราะห์อาการสึกหรอ',
     exhaustFile,
   );
   await attachMedia(
-    `หลักฐานที่ 2: คลิปวิดีโอ/เสียงคนขับพูดประโยคยืนยันตัวตน ("รหัสพนักงาน ${billInput.driver_id} ทะเบียน ${billInput.vehicle_id} พร้อมปฏิบัติหน้าที่ครับ") ใช้ตรวจความชัดของการพูด อาการลิ้นพันกัน การสบตา และความเหนื่อยล้า`,
+    `หลักฐานที่ 2: คลิปวิดีโอ/เสียงคนขับพูดประโยคยืนยันตัวตน ("${verificationPhrase}") ใช้ตรวจความชัดของการพูด อาการลิ้นพันกัน การสบตา และความเหนื่อยล้า`,
     driverFile,
   );
   if (receiptFile) {
     await attachMedia('หลักฐานที่ 3: ภาพใบเสร็จเติมน้ำมันสำหรับตรวจสอบประกอบบิล', receiptFile);
   }
 
-  const systemPrompt = `คุณคือระบบ EcoFleet AI ผู้เชี่ยวชาญด้านการวิเคราะห์สุขภาพเครื่องยนต์ดีเซลเชิงพาณิชย์ มาตรฐานควันดำ ตรอ. (เพดาน 30%) การประเมินความประหยัดน้ำมันและคาร์บอน รวมถึงการคัดกรองความพร้อมและความปลอดภัยของคนขับ (Sobriety & Fatigue Detection)
+  const systemPrompt = `คุณคือระบบ EcoFleet AI ผู้เชี่ยวชาญด้านการวิเคราะห์สุขภาพเครื่องยนต์${fuelType === 'GASOLINE' ? 'เบนซิน/รถยนต์ส่วนบุคคล และเครื่องยนต์' : 'ดีเซลเชิงพาณิชย์'} มาตรฐานควันดำ ตรอ. (เพดาน 30%) การประเมินความประหยัดน้ำมันและคาร์บอน รวมถึงการคัดกรองความพร้อมและความปลอดภัยของผู้ขับขี่ (Sobriety & Fatigue Detection)
 
-ข้อมูลบิลน้ำมันที่คนขับส่งเข้ามา:
+ข้อมูลบิลน้ำมันและรถที่ส่งเข้ามา:
+- ประเภทรถ: ${vehicleCategoryLabel} (เชื้อเพลิง: ${fuelTypeLabel})
 - ทะเบียนรถ: ${billInput.vehicle_id} (${billInput.vehicle_model})
-- รหัสพนักงาน: ${billInput.driver_id} (${billInput.driver_name})
+- รหัสพนักงาน/ผู้ทดสอบ: ${billInput.driver_id} (${billInput.driver_name})
 - เลขไมล์ครั้งก่อน: ${billInput.previous_odometer_km} กม.
 - เลขไมล์ปัจจุบัน: ${billInput.odometer_km} กม. (ระยะทางรอบนี้ ${distanceKm} กม.)
 - ปริมาณน้ำมันที่เติม: ${billInput.fuel_liters} ลิตร (ยอดเงิน ${billInput.fuel_cost_thb} บาท, อัตราสิ้นเปลือง ${efficiencyKmPerL} กม./ลิตร)
 
 ข้อกำหนดการประเมิน:
 1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): 0-20% จัดเป็น NORMAL (สีเขียว ปกติ), 21-29% จัดเป็น WARNING (สีเหลือง เตือนเชิงป้องกันก่อนเกินเกณฑ์กฎหมาย 30%), >= 30% จัดเป็น CRITICAL (สีแดง เกินเกณฑ์มาตรฐาน ตรอ. 30%)
-2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมันดีเซลราว 33 บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ 2.70 กก. CO2/ลิตร ตามค่ามาตรฐาน อบก. / TGO) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
+2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมัน${fuelTypeLabel}ราว ${fuelPricePerLiter} บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ ${tgoFactor} กก. CO2/ลิตร ตามค่ามาตรฐาน อบก. / TGO) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
 3. ประเมิน speech_clarity_score (0-100), intoxication_risk (LOW/MEDIUM/HIGH), fatigue_indicator (NORMAL/MODERATE/HIGH), และ driver_status (PASS/REVIEW_REQUIRED/FAIL) จากหลักฐานที่ 2
 4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED
 5. เขียนคำอธิบายใน suspected_issue, recommended_action และ notes เป็นภาษาไทยที่กระชับ ชัดเจน เชิงวิศวกรรมและความปลอดภัย`;
@@ -330,7 +362,10 @@ export async function analyzeWithGemini({
     0,
     Math.round(Number(va.estimated_fuel_waste_thb_per_month ?? 0)),
   );
-  const deterministicCo2ReductionKg = calculateDeterministicCo2Kg(estimatedFuelWasteThb);
+  const deterministicCo2ReductionKg = calculateDeterministicCo2Kg(
+    estimatedFuelWasteThb,
+    fuelType,
+  );
 
   const now = new Date();
   return {
@@ -388,6 +423,7 @@ export async function runMockSimulation(
     tpl.vehicle_analysis.estimated_fuel_waste_thb_per_month * scaleFactor,
   );
 
+  const fuelType: FuelType = billInput.fuel_type ?? 'DIESEL';
   return {
     claim_id: generateClaimId(now),
     timestamp: now.toISOString(),
@@ -396,7 +432,10 @@ export async function runMockSimulation(
     vehicle_analysis: {
       ...tpl.vehicle_analysis,
       estimated_fuel_waste_thb_per_month: scaledFuelWasteThb,
-      potential_co2_reduction_kg_per_month: calculateDeterministicCo2Kg(scaledFuelWasteThb),
+      potential_co2_reduction_kg_per_month: calculateDeterministicCo2Kg(
+        scaledFuelWasteThb,
+        fuelType,
+      ),
     },
     driver_sobriety_analysis: {
       ...tpl.driver_sobriety_analysis,

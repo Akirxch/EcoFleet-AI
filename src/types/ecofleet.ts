@@ -41,6 +41,10 @@ export interface EcoFleetAnalysisResult {
 
 export type AnalysisSource = 'GEMINI_API' | 'MOCK_SIMULATION';
 
+export type VehicleCategory = 'COMMERCIAL_FLEET' | 'PERSONAL_CAR';
+
+export type FuelType = 'DIESEL' | 'GASOLINE';
+
 export interface FuelBillInput {
   vehicle_id: string;
   vehicle_model: string;
@@ -50,6 +54,8 @@ export interface FuelBillInput {
   odometer_km: number;
   fuel_liters: number;
   fuel_cost_thb: number;
+  vehicle_category?: VehicleCategory;
+  fuel_type?: FuelType;
 }
 
 export interface FleetClaimRecord {
