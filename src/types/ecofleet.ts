@@ -41,6 +41,31 @@ export interface EcoFleetAnalysisResult {
 
 export type AnalysisSource = 'GEMINI_API' | 'MOCK_SIMULATION';
 
+export type FuelAnomalySeverity = 'HIGH' | 'MEDIUM';
+
+export type FuelAnomalyCode =
+  | 'ODOMETER_ROLLBACK'
+  | 'ZERO_DISTANCE_CLAIM'
+  | 'OVER_TANK_CAPACITY'
+  | 'EFFICIENCY_DROP'
+  | 'PRICE_PER_LITER_OUTLIER';
+
+export interface FuelBillAnomaly {
+  code: FuelAnomalyCode;
+  severity: FuelAnomalySeverity;
+  title: string;
+  detail: string;
+}
+
+export interface MaintenanceRecord {
+  status: 'OPEN' | 'COMPLETED';
+  workshop_name: string;
+  repair_note: string;
+  repair_cost_thb: number;
+  post_repair_smoke_percent: number;
+  completed_at: string;
+}
+
 export type VehicleCategory = 'COMMERCIAL_FLEET' | 'PERSONAL_CAR';
 
 export type FuelType = 'DIESEL' | 'GASOLINE';
@@ -72,6 +97,9 @@ export interface FleetClaimRecord {
   driver_file_name?: string;
   receipt_file_name?: string;
   manager_reviewed?: boolean;
+  bill_anomalies?: FuelBillAnomaly[];
+  maintenance_record?: MaintenanceRecord;
+  pdpa_consented_at?: string;
 }
 
 export interface MockScenarioPreset {
@@ -110,4 +138,27 @@ export type GeminiModelOption = 'gemini-4-hydrogen' | 'gemini-4-carbon' | 'gemin
 export interface ApiConfig {
   apiKey: string;
   model: GeminiModelOption;
+}
+
+export type UserRole = 'DRIVER' | 'MANAGER';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  role: UserRole;
+  username: string;
+  assigned_vehicle_id?: string;
+  company_name: string;
+}
+
+export interface PendingOfflineClaim {
+  id: string;
+  queued_at: string;
+  billInput: FuelBillInput;
+  presetId: string;
+  exhaust_file_name?: string;
+  driver_file_name?: string;
+  receipt_file_name?: string;
+  bill_anomalies?: FuelBillAnomaly[];
+  pdpa_consented_at?: string;
 }

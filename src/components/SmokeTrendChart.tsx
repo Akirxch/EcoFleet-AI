@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { FleetClaimRecord } from '../types/ecofleet';
 
 interface SmokeTrendChartProps {
@@ -10,6 +11,8 @@ function formatShortDate(iso: string): string {
 }
 
 export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
+  const [showEfficiency, setShowEfficiency] = useState(true);
+
   const chronological = [...history].sort(
     (a, b) =>
       new Date(a.analysis.timestamp).getTime() - new Date(b.analysis.timestamp).getTime(),
@@ -20,14 +23,17 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
   }
 
   const width = 640;
-  const height = 240;
+  const height = 268;
   const padLeft = 48;
-  const padRight = 24;
+  const padRight = showEfficiency ? 48 : 24;
   const padTop = 22;
   const padBottom = 36;
   const plotPadX = 28;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
+
+  const maxEffRaw = Math.max(...chronological.map((item) => item.fuel_efficiency_km_per_l), 0);
+  const maxEffAxis = Math.max(10, Math.ceil(maxEffRaw + 1));
 
   const getX = (index: number) => {
     if (chronological.length === 1) return padLeft + plotW / 2;
@@ -37,6 +43,11 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
   const getY = (val: number) => {
     const clamped = Math.max(0, Math.min(100, val));
     return padTop + ((100 - clamped) / 100) * plotH;
+  };
+
+  const getEffY = (kmPerL: number) => {
+    const clamped = Math.max(0, Math.min(maxEffAxis, kmPerL));
+    return padTop + ((maxEffAxis - clamped) / maxEffAxis) * plotH;
   };
 
   const smokePoints = chronological.map((item, idx) => ({
@@ -52,6 +63,12 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
     val: item.analysis.driver_sobriety_analysis.speech_clarity_score,
   }));
 
+  const effPoints = chronological.map((item, idx) => ({
+    x: getX(idx),
+    y: getEffY(item.fuel_efficiency_km_per_l),
+    val: item.fuel_efficiency_km_per_l,
+  }));
+
   const smokePath = smokePoints
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
     .join(' ');
@@ -60,25 +77,60 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
     .join(' ');
 
+  const effPath = effPoints
+    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+    .join(' ');
+
+  const firstItem = chronological[0];
+  const latestItem = chronological[chronological.length - 1];
+  const smokeDelta =
+    latestItem.analysis.vehicle_analysis.smoke_opacity_percent -
+    firstItem.analysis.vehicle_analysis.smoke_opacity_percent;
+  const effDelta = Number(
+    (latestItem.fuel_efficiency_km_per_l - firstItem.fuel_efficiency_km_per_l).toFixed(1),
+  );
+
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-[var(--color-ink)]">
-          แนวโน้มค่าควันดำ (%) และความชัดการพูดของคนขับ
+          แนวโน้มค่าควันดำ (%) ความชัดการพูด และอัตราสิ้นเปลือง
         </h3>
-        <div className="flex flex-wrap items-center gap-4 text-sm text-[var(--color-muted)]">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--color-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#0F6E4F]" />
             <span>ควันดำ (%)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#1E5AA8]" />
-            <span>ความชัดการพูด (คะแนน)</span>
+            <span>ความชัดพูด</span>
+          </span>
+          {showEfficiency && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#7C3AED]" />
+              <span>กม./ลิตร</span>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-4 border-t-2 border-dashed border-[#D97706]" />
+            <span>เกณฑ์ใหม่ ตรอ. 20%</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-4 border-t-2 border-dashed border-[#B42318]" />
-            <span>เพดาน ตรอ. 30%</span>
+            <span>เพดานวิกฤต 30%</span>
           </span>
+          <button
+            type="button"
+            aria-pressed={showEfficiency}
+            onClick={() => setShowEfficiency((prev) => !prev)}
+            className={`rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${
+              showEfficiency
+                ? 'border-[#7C3AED]/40 bg-[#F3EEFF] text-[#6D28D9]'
+                : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted)]'
+            }`}
+          >
+            {showEfficiency ? 'ซ่อนเส้น กม./ลิตร' : 'แสดงเส้น กม./ลิตร'}
+          </button>
         </div>
       </div>
 
@@ -87,10 +139,12 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
           viewBox={`0 0 ${width} ${height}`}
           className="h-auto w-full"
           role="img"
-          aria-label="กราฟแนวโน้มค่าความทึบแสงควันดำและความชัดการพูดย้อนหลัง"
+          aria-label="กราฟแนวโน้มค่าความทึบแสงควันดำ ความชัดการพูด และอัตราสิ้นเปลือง กม.ต่อลิตร"
         >
-          {[0, 30, 60, 100].map((tick) => {
+          {[0, 20, 30, 60, 100].map((tick) => {
             const y = getY(tick);
+            const isNewLimit = tick === 20;
+            const isCriticalLimit = tick === 30;
             return (
               <g key={tick}>
                 <line
@@ -98,23 +152,41 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke={tick === 30 ? '#B42318' : '#E2E8E5'}
-                  strokeWidth={tick === 30 ? 1.5 : 1}
-                  strokeDasharray={tick === 30 ? '5 4' : undefined}
+                  stroke={isCriticalLimit ? '#B42318' : isNewLimit ? '#D97706' : '#E2E8E5'}
+                  strokeWidth={isCriticalLimit || isNewLimit ? 1.5 : 1}
+                  strokeDasharray={isCriticalLimit || isNewLimit ? '5 4' : undefined}
                 />
                 <text
                   x={padLeft - 8}
                   y={y + 4}
                   textAnchor="end"
                   fontSize="12"
-                  fontWeight={tick === 30 ? '600' : undefined}
-                  fill={tick === 30 ? '#B42318' : '#4A5D55'}
+                  fontWeight={isCriticalLimit || isNewLimit ? '600' : undefined}
+                  fill={isCriticalLimit ? '#B42318' : isNewLimit ? '#B45309' : '#4A5D55'}
                 >
-                  {tick === 30 ? '30%' : tick}
+                  {isCriticalLimit || isNewLimit ? `${tick}%` : tick}
                 </text>
               </g>
             );
           })}
+
+          {showEfficiency &&
+            [0, Math.round(maxEffAxis / 2), maxEffAxis].map((effTick) => {
+              const y = getEffY(effTick);
+              return (
+                <text
+                  key={`eff-axis-${effTick}`}
+                  x={width - padRight + 8}
+                  y={y + 4}
+                  textAnchor="start"
+                  fontSize="11"
+                  fontWeight="600"
+                  fill="#7C3AED"
+                >
+                  {effTick} กม./ล.
+                </text>
+              );
+            })}
 
           <path
             d={clarityPath}
@@ -124,6 +196,18 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+
+          {showEfficiency && (
+            <path
+              d={effPath}
+              fill="none"
+              stroke="#7C3AED"
+              strokeWidth="2"
+              strokeDasharray="4 3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
 
           <path
             d={smokePath}
@@ -146,6 +230,41 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
             />
           ))}
 
+          {showEfficiency &&
+            effPoints.map((pt, idx) => {
+              const smokeY = smokePoints[idx].y;
+              const clarityY = clarityPoints[idx].y;
+              const tooCloseToSmoke = Math.abs(pt.y - smokeY) < 18;
+              const tooCloseToClarity = Math.abs(pt.y - clarityY) < 16;
+              const effLabelY = tooCloseToSmoke || tooCloseToClarity ? pt.y - 10 : pt.y - 9;
+              return (
+                <g key={`e-${idx}`}>
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="3.5"
+                    fill="#FFFFFF"
+                    stroke="#7C3AED"
+                    strokeWidth="2"
+                  />
+                  <text
+                    x={pt.x}
+                    y={effLabelY}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontWeight="600"
+                    fill="#6D28D9"
+                    stroke="#FFFFFF"
+                    strokeWidth="3.5"
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                  >
+                    {pt.val.toFixed(1)}
+                  </text>
+                </g>
+              );
+            })}
+
           {smokePoints.map((pt, idx) => {
             const isCritical = pt.val >= 30;
             const isWarning = pt.val >= 21 && pt.val < 30;
@@ -153,7 +272,7 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
             const textColor = isCritical ? '#B42318' : isWarning ? '#B45309' : '#111C18';
             const clarityY = clarityPoints[idx].y;
             const placeBelow =
-              (pt.val >= 16 && pt.val < 30) ||
+              (pt.val > 20 && pt.val < 30) ||
               (pt.val >= 30 && clarityY < pt.y && pt.y - clarityY < 26);
             const labelY = placeBelow ? pt.y + 18 : pt.y - 11;
             return (
@@ -194,6 +313,22 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
           })}
         </svg>
       </div>
+
+      {chronological.length >= 2 && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-2.5 text-xs text-[var(--color-muted)]">
+          <span>
+            เทียบครั้งแรก→ล่าสุด: ควันดำ{' '}
+            <strong className={smokeDelta > 0 ? 'text-[#B42318]' : 'text-[#0F6E4F]'}>
+              {smokeDelta > 0 ? `+${smokeDelta}%` : `${smokeDelta}%`}
+            </strong>{' '}
+            · อัตราสิ้นเปลือง{' '}
+            <strong className={effDelta < 0 ? 'text-[#B42318]' : 'text-[#0F6E4F]'}>
+              {effDelta > 0 ? `+${effDelta}` : effDelta} กม./ลิตร
+            </strong>
+          </span>
+          <span>ยิ่งควันดำสูง อัตราสิ้นเปลืองยิ่งลดลง</span>
+        </div>
+      )}
     </div>
   );
 }

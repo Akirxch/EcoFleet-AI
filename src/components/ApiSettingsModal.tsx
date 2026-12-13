@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Eye, EyeOff, RotateCcw, X } from 'lucide-react';
+import { Eye, EyeOff, RotateCcw, Server, ShieldCheck, X } from 'lucide-react';
 import type { ApiConfig, GeminiModelOption } from '../types/ecofleet';
 
 interface ApiSettingsModalProps {
   isOpen: boolean;
   config: ApiConfig;
+  backendApiReady: boolean;
   onSave: (config: ApiConfig) => void;
   onResetMockData: () => void;
   onClose: () => void;
@@ -13,6 +14,7 @@ interface ApiSettingsModalProps {
 export function ApiSettingsModal({
   isOpen,
   config,
+  backendApiReady,
   onSave,
   onResetMockData,
   onClose,
@@ -52,16 +54,42 @@ export function ApiSettingsModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+          <div
+            className={`rounded-lg border p-3.5 text-xs ${
+              backendApiReady
+                ? 'border-[#A6D8BF] bg-[#E6F4EE] text-[#0B4F38]'
+                : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted)]'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-ink)]">
+              {backendApiReady ? (
+                <ShieldCheck className="h-4 w-4 text-[#0F6E4F]" />
+              ) : (
+                <Server className="h-4 w-4 text-[var(--color-muted)]" />
+              )}
+              <span>
+                Backend API Proxy (/api/analyze):{' '}
+                {backendApiReady
+                  ? 'เชื่อมต่อแล้ว (ซ่อน API Key ฝั่ง Server)'
+                  : 'ยังไม่พบคีย์ฝั่ง Server (ใช้โหมดสำรองฝั่งเบราว์เซอร์ได้)'}
+              </span>
+            </div>
+            <p className="mt-1 leading-relaxed">
+              เมื่อ Deploy บน Vercel สามารถตั้งค่า Environment Variable ชื่อ{' '}
+              <code className="rounded bg-white/80 px-1 py-0.5 font-mono">GEMINI_API_KEY</code>{' '}
+              ไว้หลังบ้านเพื่อให้คนขับทุกคนใช้งานได้โดยไม่ต้องกรอกคีย์ในเบราว์เซอร์
+            </p>
+          </div>
+
           <div>
             <label
               htmlFor="gemini-api-key"
               className="block text-sm font-medium text-[var(--color-ink)]"
             >
-              Gemini API Key
+              Gemini API Key (คีย์สำรองสำหรับทดสอบบนเครื่อง / Local Dev Fallback)
             </label>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
-              ใช้เชื่อมต่อ SDK @google/genai สำหรับวิเคราะห์วิดีโอท่อไอเสียและวิดีโอคนขับ
-              คีย์จะถูกเก็บไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น
+              ใช้เฉพาะกรณีรันทดสอบในเครื่องที่ยังไม่ได้ตั้งค่า Backend Proxy (`/api/analyze`)
             </p>
             <div className="relative mt-2">
               <input

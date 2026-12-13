@@ -4,6 +4,7 @@ import type {
   FleetClaimRecord,
   FleetKpis,
   FuelClaimApproval,
+  MaintenanceRecord,
   VehicleSummary,
 } from '../types/ecofleet';
 
@@ -168,6 +169,25 @@ export function updateClaimApprovalInList(
       analysis: {
         ...record.analysis,
         fuel_claim_approval: approval,
+      },
+    };
+  });
+}
+
+export function closeMaintenanceInList(
+  claims: FleetClaimRecord[],
+  claimId: string,
+  maintenance: MaintenanceRecord,
+): FleetClaimRecord[] {
+  return claims.map((record) => {
+    if (record.analysis.claim_id !== claimId) return record;
+    return {
+      ...record,
+      manager_reviewed: true,
+      maintenance_record: maintenance,
+      analysis: {
+        ...record.analysis,
+        fuel_claim_approval: 'APPROVED',
       },
     };
   });

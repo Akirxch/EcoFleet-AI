@@ -1,10 +1,23 @@
 import { useMemo, useState } from 'react';
-import { Award, Check, Copy, ExternalLink, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  FileText,
+  Search,
+  Wrench,
+} from 'lucide-react';
 import { getFleetKpis, getVehicleSummaries } from '../services/fleetStore';
+import { auditFuelBill } from '../services/fuelAuditService';
+import { openMonthlyFleetReport } from '../services/reportGenerator';
 import type {
   EngineStatus,
   FleetClaimRecord,
   FuelClaimApproval,
+  MaintenanceRecord,
 } from '../types/ecofleet';
 import { SmokeTrendChart } from './SmokeTrendChart';
 import {
@@ -20,6 +33,7 @@ interface FleetDashboardTabProps {
   selectedVehicleId: string;
   onSelectVehicleId: (vehicleId: string) => void;
   onUpdateClaimApproval: (claimId: string, approval: FuelClaimApproval) => void;
+  onCloseMaintenance: (claimId: string, maintenance: MaintenanceRecord) => void;
 }
 
 type DashboardViewMode = 'vehicles' | 'all_claims';
@@ -40,6 +54,7 @@ export function FleetDashboardTab({
   selectedVehicleId,
   onSelectVehicleId,
   onUpdateClaimApproval,
+  onCloseMaintenance,
 }: FleetDashboardTabProps) {
   const [viewMode, setViewMode] = useState<DashboardViewMode>('vehicles');
   const [statusFilter, setStatusFilter] = useState<'ALL' | EngineStatus>('ALL');
@@ -133,16 +148,26 @@ export function FleetDashboardTab({
             ติดตามค่าควันดำย้อนหลัง ประมาณการลดก๊าซ CO2 และตรวจสอบสถานะความพร้อมของคนขับทุกคันในระบบ
           </p>
         </div>
-        <a
-          href={certificateHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-accent-hover)]"
-        >
-          <Award className="h-4 w-4" aria-hidden="true" />
-          <span>ออกใบรับรอง Green &amp; Safe Fleet</span>
-          <ExternalLink className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => openMonthlyFleetReport(vehicles, claims, kpis)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--color-ink)] shadow-xs transition-colors hover:bg-[var(--color-surface-subtle)]"
+          >
+            <FileText className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
+            <span>ออกรายงานรายเดือน / Scope 3 (PDF)</span>
+          </button>
+          <a
+            href={certificateHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-accent-hover)]"
+          >
+            <Award className="h-4 w-4" aria-hidden="true" />
+            <span>ออกใบรับรอง Green &amp; Safe Fleet</span>
+            <ExternalLink className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
       {/* 4 KPI Summary Strip */}
@@ -408,9 +433,11 @@ export function FleetDashboardTab({
                 {activeClaim && (
                   <ClaimDetailInspector
                     claim={activeClaim}
+                    allClaims={claims}
                     copiedJson={copiedJson}
                     onCopyJson={handleCopyJson}
                     onUpdateApproval={onUpdateClaimApproval}
+                    onCloseMaintenance={onCloseMaintenance}
                   />
                 )}
               </div>
@@ -480,9 +507,11 @@ export function FleetDashboardTab({
             {activeClaim && (
               <ClaimDetailInspector
                 claim={activeClaim}
+                allClaims={claims}
                 copiedJson={copiedJson}
                 onCopyJson={handleCopyJson}
                 onUpdateApproval={onUpdateClaimApproval}
+                onCloseMaintenance={onCloseMaintenance}
               />
             )}
           </div>
@@ -494,18 +523,48 @@ export function FleetDashboardTab({
 
 interface ClaimDetailInspectorProps {
   claim: FleetClaimRecord;
+  allClaims: FleetClaimRecord[];
   copiedJson: boolean;
   onCopyJson: () => void;
   onUpdateApproval: (claimId: string, approval: FuelClaimApproval) => void;
+  onCloseMaintenance: (claimId: string, maintenance: MaintenanceRecord) => void;
 }
 
 function ClaimDetailInspector({
   claim,
+  allClaims,
   copiedJson,
   onCopyJson,
   onUpdateApproval,
+  onCloseMaintenance,
 }: ClaimDetailInspectorProps) {
   const { analysis } = claim;
+  const [isRepairFormOpen, setIsRepairFormOpen] = useState(false);
+  const [workshopName, setWorkshopName] = useState('อู่ช่างเอ ดีเซล เซอร์วิส');
+  const [repairNote, setRepairNote] = useState('ล้างหัวฉีด + เปลี่ยนไส้กรองอากาศและเช็กท่ออินเตอร์คูลเลอร์');
+  const [repairCostThb, setRepairCostThb] = useState(4500);
+  const [postRepairSmoke, setPostRepairSmoke] = useState(14);
+
+  const detectedAnomalies = useMemo(() => {
+    if (claim.bill_anomalies) return claim.bill_anomalies;
+    return auditFuelBill(
+      {
+        vehicle_id: analysis.vehicle_id,
+        vehicle_model: claim.vehicle_model,
+        driver_id: analysis.driver_id,
+        driver_name: claim.driver_name,
+        previous_odometer_km: claim.previous_odometer_km,
+        odometer_km: claim.odometer_km,
+        fuel_liters: claim.fuel_liters,
+        fuel_cost_thb: claim.fuel_cost_thb,
+      },
+      allClaims.filter((c) => c.analysis.claim_id !== analysis.claim_id),
+    );
+  }, [claim, allClaims, analysis.claim_id, analysis.driver_id, analysis.vehicle_id]);
+
+  const showRepairSection =
+    analysis.vehicle_analysis.engine_status !== 'NORMAL' || Boolean(claim.maintenance_record);
+  const monthlyWaste = analysis.vehicle_analysis.estimated_fuel_waste_thb_per_month;
 
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
@@ -565,6 +624,142 @@ function ClaimDetailInspector({
           {analysis.driver_sobriety_analysis.notes}
         </p>
       </div>
+
+      {detectedAnomalies.length > 0 && (
+        <div className="mt-4 rounded-lg border border-[#F3C5C1] bg-[#FDECEB] p-3 text-xs text-[#7A1B12]">
+          <div className="flex items-center gap-1.5 font-semibold text-[#B42318]">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>ตรวจพบบิลน้ำมันผิดปกติ ({detectedAnomalies.length} รายการ)</span>
+          </div>
+          <ul className="mt-1.5 space-y-1">
+            {detectedAnomalies.map((item, idx) => (
+              <li key={`${item.code}-${idx}`}>
+                • <strong>{item.title}:</strong> {item.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {showRepairSection && (
+        <div className="mt-4 border-t border-[var(--color-border)] pt-4">
+          {claim.maintenance_record?.status === 'COMPLETED' ? (
+            <div className="rounded-lg border border-[#A6D8BF] bg-[#E6F4EE] p-3.5 text-xs text-[#0B4F38]">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-[#0F6E4F]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>ปิดงานซ่อมแล้ว (หลักฐาน Before / After)</span>
+              </div>
+              <p className="mt-1.5">
+                <strong>อู่/ศูนย์บริการ:</strong> {claim.maintenance_record.workshop_name}
+              </p>
+              <p className="mt-0.5">
+                <strong>รายการซ่อม:</strong> {claim.maintenance_record.repair_note}
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-2 rounded-md bg-white/80 p-2 text-[#111C18]">
+                <div>
+                  <span className="block text-[11px] text-[var(--color-muted)]">ควันดำ Before → After</span>
+                  <strong className="tabular-nums">
+                    {analysis.vehicle_analysis.smoke_opacity_percent}% →{' '}
+                    {claim.maintenance_record.post_repair_smoke_percent}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--color-muted)]">ค่าซ่อมจริง</span>
+                  <strong className="tabular-nums">
+                    ฿{claim.maintenance_record.repair_cost_thb.toLocaleString('th-TH')}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--color-muted)]">คืนทุนจากค่าน้ำมัน</span>
+                  <strong className="tabular-nums">
+                    {monthlyWaste > 0
+                      ? `${Math.max(0.1, claim.maintenance_record.repair_cost_thb / monthlyWaste).toFixed(1)} เดือน`
+                      : 'คุ้มค่าทันที'}
+                  </strong>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-[var(--color-muted)]">
+                  วงจรซ่อมบำรุง (Maintenance Loop)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsRepairFormOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-ink)] transition-colors hover:bg-[#DFE5E2]"
+                >
+                  <Wrench className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                  <span>{isRepairFormOpen ? 'ยกเลิก' : 'บันทึกปิดงานซ่อม (Before / After)'}</span>
+                </button>
+              </div>
+
+              {isRepairFormOpen && (
+                <div className="mt-3 space-y-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3 text-xs">
+                  <div>
+                    <label className="block font-medium text-[var(--color-ink)]">ชื่ออู่ / ศูนย์บริการ</label>
+                    <input
+                      type="text"
+                      value={workshopName}
+                      onChange={(e) => setWorkshopName(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-[var(--color-ink)]">รายละเอียดการซ่อม</label>
+                    <input
+                      type="text"
+                      value={repairNote}
+                      onChange={(e) => setRepairNote(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-medium text-[var(--color-ink)]">ค่าซ่อมจริง (บาท)</label>
+                      <input
+                        type="number"
+                        value={repairCostThb}
+                        onChange={(e) => setRepairCostThb(Number(e.target.value) || 0)}
+                        className="mt-1 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[var(--color-ink)]">ควันดำหลังซ่อม (%)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={postRepairSmoke}
+                        onChange={(e) => setPostRepairSmoke(Number(e.target.value) || 0)}
+                        className="mt-1 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMaintenance(analysis.claim_id, {
+                        status: 'COMPLETED',
+                        workshop_name: workshopName.trim() || 'อู่มาตรฐาน',
+                        repair_note: repairNote.trim() || 'ตรวจซ่อมระบบเผาไหม้',
+                        repair_cost_thb: Math.max(0, repairCostThb),
+                        post_repair_smoke_percent: Math.max(0, Math.min(100, postRepairSmoke)),
+                        completed_at: new Date().toISOString(),
+                      });
+                      setIsRepairFormOpen(false);
+                    }}
+                    className="w-full rounded-md bg-[var(--color-accent)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+                  >
+                    ยืนยันปิดงานซ่อมและบันทึกผล Before / After
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-4 border-t border-[var(--color-border)] pt-4">
         <p className="text-sm font-medium text-[var(--color-muted)]">

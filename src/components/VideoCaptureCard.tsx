@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
+  Eye,
   Loader2,
   Lock,
   MapPin,
@@ -9,6 +10,7 @@ import {
   Play,
   ShieldCheck,
   Square,
+  Sun,
   Trash2,
   Upload,
   Video,
@@ -37,6 +39,7 @@ interface VideoCaptureCardProps {
 }
 
 type CameraPhase = 'idle' | 'opening' | 'recording';
+type LightingStatus = 'checking' | 'good' | 'dark' | 'bright';
 
 const RECORD_DURATION_SECONDS = 6;
 const FIRST_FRAME_TIMEOUT_MS = 1200;
@@ -252,6 +255,9 @@ export function VideoCaptureCard({
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(true);
+  const [lightingStatus, setLightingStatus] = useState<LightingStatus>('checking');
+  const guideCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const isCameraActive = cameraPhase !== 'idle';
   const audioBadgeText =
@@ -385,6 +391,46 @@ export function VideoCaptureCard({
       });
     }
   }, [isCameraActive, cameraPhase]);
+
+  useEffect(() => {
+    if (!isCameraActive || !isPreviewReady || !showGuide) {
+      setLightingStatus('checking');
+      return;
+    }
+
+    const measureFrameBrightness = () => {
+      const videoEl = liveVideoRef.current;
+      if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth === 0) return;
+
+      try {
+        if (!guideCanvasRef.current) {
+          guideCanvasRef.current = document.createElement('canvas');
+          guideCanvasRef.current.width = 32;
+          guideCanvasRef.current.height = 18;
+        }
+        const ctx = guideCanvasRef.current.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+
+        ctx.drawImage(videoEl, 0, 0, 32, 18);
+        const pixels = ctx.getImageData(0, 0, 32, 18).data;
+        let sumLuma = 0;
+        const totalPixels = pixels.length / 4;
+        for (let i = 0; i < pixels.length; i += 4) {
+          sumLuma += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+        }
+        const avgLuma = totalPixels > 0 ? sumLuma / totalPixels : 120;
+        if (avgLuma < 52) setLightingStatus('dark');
+        else if (avgLuma > 218) setLightingStatus('bright');
+        else setLightingStatus('good');
+      } catch {
+        setLightingStatus('good');
+      }
+    };
+
+    measureFrameBrightness();
+    const timer = window.setInterval(measureFrameBrightness, 500);
+    return () => window.clearInterval(timer);
+  }, [isCameraActive, isPreviewReady, showGuide]);
 
   const stopRecording = useCallback(() => {
     if (isStoppingRef.current) return;
@@ -647,6 +693,19 @@ export function VideoCaptureCard({
                 <span>ถ่ายสดเท่านั้น</span>
               </span>
             )}
+            <button
+              type="button"
+              aria-pressed={showGuide}
+              onClick={() => setShowGuide((prev) => !prev)}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors ${
+                showGuide
+                  ? 'border-[#0F6E4F]/40 bg-[#E6F4EE] text-[#0F6E4F]'
+                  : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted)]'
+              }`}
+            >
+              <Eye className="h-3 w-3" />
+              <span>{showGuide ? 'เปิดไกด์มุม/แสง' : 'ปิดไกด์มุม/แสง'}</span>
+            </button>
           </div>
           <p className="mt-1 text-sm text-[var(--color-muted)]">{description}</p>
         </div>
@@ -694,6 +753,49 @@ export function VideoCaptureCard({
                   REC {recordSeconds} / {RECORD_DURATION_SECONDS} วิ
                 </span>
               </div>
+            )}
+
+            {showGuide && isPreviewReady && (
+              <>
+                <div
+                  className={`pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur-xs ${
+                    lightingStatus === 'good'
+                      ? 'bg-[#0F6E4F]/85 text-white'
+                      : lightingStatus === 'dark'
+                        ? 'bg-[#B42318]/85 text-white'
+                        : lightingStatus === 'bright'
+                          ? 'bg-[#D97706]/90 text-white'
+                          : 'bg-black/60 text-white'
+                  }`}
+                >
+                  <Sun className="h-3.5 w-3.5" />
+                  <span>
+                    {lightingStatus === 'good'
+                      ? 'แสงเหมาะสม พร้อมถ่าย'
+                      : lightingStatus === 'dark'
+                        ? 'แสงมืดเกินไป — เพิ่มแสง/เปิดไฟ'
+                        : lightingStatus === 'bright'
+                          ? 'ย้อนแสง/จ้าเกินไป — ปรับมุม'
+                          : 'กำลังเช็กสภาพแสง...'}
+                  </span>
+                </div>
+
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+                  {facingMode === 'environment' ? (
+                    <div className="flex h-3/4 w-4/5 flex-col items-center justify-end rounded-xl border-2 border-dashed border-[#34D399]/80 bg-black/10 p-2.5">
+                      <span className="rounded bg-black/70 px-2.5 py-1 text-center text-[11px] font-medium text-[#A7F3D0]">
+                        วางปลายท่อไอเสียในกรอบ · ระยะ 1–1.5 ม. เยื้อง 45°
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex h-4/5 w-44 flex-col items-center justify-end rounded-full border-2 border-dashed border-[#93C5FD]/85 bg-black/10 p-2.5">
+                      <span className="rounded bg-black/70 px-2 py-0.5 text-center text-[11px] font-medium text-[#DBEAFE]">
+                        วางใบหน้าในกรอบ · มองกล้องตรง
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
             )}
 
             {(!isPreviewReady || cameraPhase === 'opening') && !needsPlayTap && (

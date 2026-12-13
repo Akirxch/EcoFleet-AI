@@ -1,18 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Car,
   Check,
+  CloudOff,
   Copy,
   FileImage,
   Loader2,
   Lock,
   PenLine,
+  RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { MOCK_SCENARIO_PRESETS } from '../data/mockFleetData';
+import { auditFuelBill } from '../services/fuelAuditService';
 import {
   analyzeWithGemini,
   buildVerificationPhrase,
@@ -20,10 +25,12 @@ import {
 } from '../services/geminiService';
 import type {
   ApiConfig,
+  AuthUser,
   EcoFleetAnalysisResult,
   FleetClaimRecord,
   FuelBillInput,
   FuelType,
+  PendingOfflineClaim,
   VehicleCategory,
 } from '../types/ecofleet';
 import {
@@ -37,8 +44,15 @@ import { VideoCaptureCard } from './VideoCaptureCard';
 
 interface DriverUploadTabProps {
   apiConfig: ApiConfig;
+  claims: FleetClaimRecord[];
+  currentUser: AuthUser;
+  backendApiReady: boolean;
+  isOffline: boolean;
+  offlineQueue: PendingOfflineClaim[];
   onOpenSettings: () => void;
   onClaimRecorded: (record: FleetClaimRecord) => void;
+  onEnqueueOffline: (item: PendingOfflineClaim) => void;
+  onSyncOfflineQueue: () => Promise<void>;
   onGoToDashboard: (vehicleId: string) => void;
 }
 
@@ -59,11 +73,23 @@ const DEFAULT_CUSTOM_BILL_INPUT: FuelBillInput = {
 
 export function DriverUploadTab({
   apiConfig,
+  claims,
+  currentUser,
+  backendApiReady,
+  isOffline,
+  offlineQueue,
   onOpenSettings,
   onClaimRecorded,
+  onEnqueueOffline,
+  onSyncOfflineQueue,
   onGoToDashboard,
 }: DriverUploadTabProps) {
-  const initialPreset = MOCK_SCENARIO_PRESETS[0];
+  const initialPreset =
+    (currentUser.role === 'DRIVER' && currentUser.assigned_vehicle_id
+      ? MOCK_SCENARIO_PRESETS.find(
+          (item) => item.billInput.vehicle_id === currentUser.assigned_vehicle_id,
+        )
+      : undefined) ?? MOCK_SCENARIO_PRESETS[0];
   const [selectedPresetId, setSelectedPresetId] = useState<string>(initialPreset.id);
   const [billInput, setBillInput] = useState<FuelBillInput>(initialPreset.billInput);
 
@@ -79,6 +105,9 @@ export function DriverUploadTab({
   const [showRawJson, setShowRawJson] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [strictLiveOnly, setStrictLiveOnly] = useState(false);
+  const [pdpaAccepted, setPdpaAccepted] = useState(true);
+  const [fraudSimulated, setFraudSimulated] = useState(false);
+  const [isSyncingQueue, setIsSyncingQueue] = useState(false);
 
   const receiptInputRef = useRef<HTMLInputElement>(null);
 
@@ -101,7 +130,13 @@ export function DriverUploadTab({
   const efficiencyKmPerL =
     billInput.fuel_liters > 0 ? Number((distanceKm / billInput.fuel_liters).toFixed(2)) : 0;
 
+  const liveAnomalies = useMemo(
+    () => auditFuelBill(billInput, claims),
+    [billInput, claims],
+  );
+
   const handleSelectPreset = (presetId: string) => {
+    setFraudSimulated(false);
     if (presetId === CUSTOM_PRESET_ID) {
       setSelectedPresetId(CUSTOM_PRESET_ID);
       setBillInput(DEFAULT_CUSTOM_BILL_INPUT);
@@ -162,17 +197,39 @@ export function DriverUploadTab({
       driverFile?.name ?? (isCustomMode ? 'custom_driver_video' : selectedPreset.driverSampleLabel),
     receipt_file_name: receiptFile?.name,
     manager_reviewed: false,
+    bill_anomalies: auditFuelBill(input, claims),
+    pdpa_consented_at: new Date().toISOString(),
   });
+
+  const handleToggleFraudSimulation = () => {
+    if (fraudSimulated) {
+      handleSelectPreset(selectedPresetId);
+      return;
+    }
+    setBillInput((prev) => ({
+      ...prev,
+      fuel_liters: 450,
+      fuel_cost_thb: 14850,
+    }));
+    setFraudSimulated(true);
+  };
 
   const handleAnalyzeWithGemini = async () => {
     setErrorMessage(null);
 
+    if (isOffline) {
+      setErrorMessage('ขณะนี้อยู่ในโหมดออฟไลน์ กรุณากด "บันทึกคิวออฟไลน์" เพื่อรอซิงก์เมื่อมีสัญญาณเน็ต');
+      return;
+    }
+
     const normalizedInput = getNormalizedBillInput();
     if (!normalizedInput) return;
 
-    if (!apiConfig.apiKey.trim()) {
+    if (!backendApiReady && !apiConfig.apiKey.trim()) {
       setErrorMessage(
-        'ยังไม่ได้ระบุ Gemini API Key กรุณากดปุ่มตั้งค่าด้านบนขวาเพื่อใส่คีย์ หรือเลือกทดสอบด้วยข้อมูลจำลองด้านล่าง',
+        currentUser.role === 'MANAGER'
+          ? 'ยังไม่ได้เชื่อมต่อ Backend API หรือ Gemini API Key กรุณากดปุ่มตั้งค่าด้านบนขวา หรือเลือกทดสอบด้วยข้อมูลจำลองด้านล่าง'
+          : 'ยังไม่ได้ตั้งค่า Backend API Key กรุณาติดต่อผู้จัดการฟลีท หรือกดทดสอบข้อมูลจำลองด้านล่าง',
       );
       return;
     }
@@ -193,6 +250,7 @@ export function DriverUploadTab({
         exhaustFile,
         driverFile,
         receiptFile,
+        useBackendProxy: backendApiReady,
         onProgress: setProgressMessage,
       });
       const record = buildRecord(normalizedInput, result, 'GEMINI_API');
@@ -205,6 +263,37 @@ export function DriverUploadTab({
     } finally {
       setIsAnalyzing(false);
       setProgressMessage('');
+    }
+  };
+
+  const handleQueueOffline = () => {
+    setErrorMessage(null);
+    const normalizedInput = getNormalizedBillInput();
+    if (!normalizedInput) return;
+
+    onEnqueueOffline({
+      id: `OFF-${Date.now()}`,
+      queued_at: new Date().toISOString(),
+      billInput: normalizedInput,
+      presetId: selectedPresetId,
+      exhaust_file_name:
+        exhaustFile?.name ??
+        (isCustomMode ? 'custom_exhaust_offline.mp4' : selectedPreset.exhaustSampleLabel),
+      driver_file_name:
+        driverFile?.name ??
+        (isCustomMode ? 'custom_driver_offline.mp4' : selectedPreset.driverSampleLabel),
+      receipt_file_name: receiptFile?.name,
+      bill_anomalies: liveAnomalies,
+      pdpa_consented_at: new Date().toISOString(),
+    });
+  };
+
+  const handleTriggerSyncQueue = async () => {
+    setIsSyncingQueue(true);
+    try {
+      await onSyncOfflineQueue();
+    } finally {
+      setIsSyncingQueue(false);
     }
   };
 
@@ -569,7 +658,28 @@ export function DriverUploadTab({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleFraudSimulation}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    fraudSimulated
+                      ? 'border-[#B42318]/40 bg-[#FDECEB] text-[#B42318]'
+                      : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  {fraudSimulated ? (
+                    <>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>คืนค่าบิลปกติ</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="h-3.5 w-3.5 text-[#D97706]" />
+                      <span>จำลองบิลผิดปกติ</span>
+                    </>
+                  )}
+                </button>
                 {receiptPreviewUrl && receiptFile ? (
                   <div className="flex items-center gap-2">
                     <img
@@ -612,6 +722,30 @@ export function DriverUploadTab({
                 />
               </div>
             </div>
+
+            {liveAnomalies.length > 0 && (
+              <div
+                role="alert"
+                className="mt-4 rounded-lg border border-[#F3C5C1] bg-[#FDECEB] p-3.5 text-sm"
+              >
+                <div className="flex items-center gap-2 font-semibold text-[#B42318]">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>
+                    ตรวจพบบิลน้ำมันผิดปกติ ({liveAnomalies.length} รายการ) — ระบบกฎตายตัว (ไม่ต้องรอ AI)
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {liveAnomalies.map((anomaly, idx) => (
+                    <li key={`${anomaly.code}-${idx}`} className="text-xs text-[#7A1B12]">
+                      <span className="mr-1.5 inline-block rounded bg-[#B42318] px-1.5 py-0.5 font-semibold text-white">
+                        {anomaly.severity === 'HIGH' ? 'เสี่ยงสูง' : 'เฝ้าระวัง'}
+                      </span>
+                      <strong>{anomaly.title}:</strong> {anomaly.detail}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           <section className="space-y-4">
@@ -668,7 +802,7 @@ export function DriverUploadTab({
 
             <VideoCaptureCard
               title="คลิปที่ 1: วิดีโอท่อไอเสียขณะเร่งเครื่อง (Snap-Acceleration Test)"
-              description="ถ่ายคลิป 6 วินาทีขณะเบิ้ลเครื่อง (หรืออัปโหลดไฟล์ในโหมดทดสอบ) เพื่อตรวจความทึบแสงควันดำเทียบเกณฑ์ ตรอ. 30% และบันทึกเสียงเครื่องยนต์แบบ Raw ไม่ตัดเสียง"
+              description="ถ่ายคลิป 6 วินาทีขณะเบิ้ลเครื่อง (หรืออัปโหลดไฟล์ในโหมดทดสอบ) เพื่อตรวจความทึบแสงควันดำเทียบเกณฑ์ใหม่ ตรอ. ≤ 20% (วิกฤต 30%) และเสียงเครื่องยนต์แบบ Raw"
               file={exhaustFile}
               onFileChange={setExhaustFile}
               accept="video/mp4,video/webm,video/quicktime,video/*"
@@ -708,7 +842,9 @@ export function DriverUploadTab({
               className="rounded-xl border border-[#F3C5C1] bg-[#FDECEB] p-4 text-sm text-[#B42318]"
             >
               <p className="font-medium">{errorMessage}</p>
-              {!apiConfig.apiKey.trim() && (
+              {!backendApiReady &&
+                !apiConfig.apiKey.trim() &&
+                currentUser.role === 'MANAGER' && (
                 <button
                   type="button"
                   onClick={onOpenSettings}
@@ -720,26 +856,97 @@ export function DriverUploadTab({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-            <button
-              type="button"
-              disabled={isAnalyzing}
-              onClick={handleAnalyzeWithGemini}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+          {isOffline && (
+            <div
+              role="status"
+              className="rounded-xl border border-[#F2C97D] bg-[#FEF3E2] p-4 text-sm text-[#8F4F04]"
             >
-              {isAnalyzing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              <span>วิเคราะห์วิดีโอด้วย Gemini AI</span>
-            </button>
+              <div className="flex items-center gap-2 font-semibold">
+                <CloudOff className="h-4 w-4 shrink-0 text-[#D97706]" />
+                <span>โหมดออฟไลน์ (Offline Queue Mode): สัญญาณเน็ตขาดหาย</span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed">
+                สามารถถ่ายคลิป กรอกเลขไมล์ และตรวจบิลผิดปกติในเครื่องได้ตามปกติ
+                แล้วกดบันทึกเข้าคิวไว้ เมื่อกลับมามีสัญญาณเน็ต ระบบพร้อมซิงก์ขึ้นแดชบอร์ดทันที
+              </p>
+            </div>
+          )}
+
+          {!isOffline && offlineQueue.length > 0 && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A6D8BF] bg-[#E6F4EE] p-4 text-sm text-[#0B4F38]"
+            >
+              <div>
+                <p className="font-semibold">
+                  มีรายการรอซิงก์จากโหมดออฟไลน์ ({offlineQueue.length} รายการ)
+                </p>
+                <p className="text-xs">
+                  เชื่อมต่ออินเทอร์เน็ตแล้ว สามารถส่งข้อมูลค้างส่งเข้าแดชบอร์ดส่วนกลางได้ทันที
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingQueue}
+                onClick={handleTriggerSyncQueue}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F6E4F] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B553D] disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncingQueue ? 'animate-spin' : ''}`} />
+                <span>ซิงก์คิวทั้งหมดทันที</span>
+              </button>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={pdpaAccepted}
+                onChange={(e) => setPdpaAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+              />
+              <span className="text-xs leading-relaxed text-[var(--color-muted)]">
+                <strong className="text-[var(--color-ink)]">
+                  ยินยอมให้ประมวลผลคลิปวิดีโอและเสียงตาม PDPA:
+                </strong>{' '}
+                ระบบใช้คลิปท่อไอเสียและคลิปยืนยันตัวตนเพื่อคัดกรองควันดำและความพร้อมเบื้องต้นเท่านั้น (Human-in-the-loop) และ{' '}
+                <strong className="text-[var(--color-ink)]">ลบไฟล์วิดีโอ/เสียงต้นฉบับอัตโนมัติภายใน 90 วัน</strong>
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+            {isOffline ? (
+              <button
+                type="button"
+                disabled={isAnalyzing || !pdpaAccepted}
+                onClick={handleQueueOffline}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#D97706] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <CloudOff className="h-4 w-4" />
+                <span>บันทึกคิวออฟไลน์ (รอซิงก์เมื่อมีเน็ต)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isAnalyzing || !pdpaAccepted}
+                onClick={handleAnalyzeWithGemini}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isAnalyzing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                <span>วิเคราะห์วิดีโอด้วย Gemini AI</span>
+              </button>
+            )}
 
             <button
               type="button"
-              disabled={isAnalyzing}
+              disabled={isAnalyzing || !pdpaAccepted || isOffline}
               onClick={handleMockSimulate}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>ทดสอบผลวิเคราะห์จากข้อมูลจำลองทันที</span>
             </button>
@@ -770,14 +977,16 @@ export function DriverUploadTab({
                 </p>
                 <dl className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-4">
                   <div className="flex justify-between">
-                    <dt>เกณฑ์ควันดำมาตรฐาน ตรอ.</dt>
+                    <dt>เกณฑ์ควันดำใหม่ ตรอ.</dt>
                     <dd className="font-medium text-[var(--color-ink)] tabular-nums">
-                      ไม่เกิน 30%
+                      ≤ 20% (วิกฤต ≥ 30%)
                     </dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt>โมเดลที่ตั้งค่าไว้</dt>
-                    <dd className="font-medium text-[var(--color-ink)]">{apiConfig.model}</dd>
+                    <dt>การเชื่อมต่อ API</dt>
+                    <dd className="font-medium text-[var(--color-ink)]">
+                      {backendApiReady ? `Server Proxy (${apiConfig.model})` : apiConfig.model}
+                    </dd>
                   </div>
                 </dl>
               </div>
@@ -798,6 +1007,21 @@ export function DriverUploadTab({
                   <ApprovalStatusCell status={latestAnalysis.fuel_claim_approval} />
                 </div>
 
+                {latestRecord.bill_anomalies && latestRecord.bill_anomalies.length > 0 && (
+                  <div className="rounded-lg border border-[#F3C5C1] bg-[#FDECEB] p-3 text-xs text-[#7A1B12]">
+                    <p className="font-semibold text-[#B42318]">
+                      คำเตือนจากระบบตรวจจับบิลผิดปกติ ({latestRecord.bill_anomalies.length} ข้อ)
+                    </p>
+                    <ul className="mt-1 space-y-1">
+                      {latestRecord.bill_anomalies.map((item, idx) => (
+                        <li key={`${item.code}-${idx}`}>
+                          • <strong>{item.title}:</strong> {item.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {/* Engine & Emission Analysis */}
                 <div className="border-t border-[var(--color-border)] pt-4">
                   <div className="flex items-center justify-between">
@@ -810,7 +1034,7 @@ export function DriverUploadTab({
                   <div className="mt-3">
                     <div className="flex items-baseline justify-between text-sm">
                       <span className="text-[var(--color-muted)]">
-                        ค่าความทึบแสงควันดำ (เพดาน ตรอ. 30%)
+                        ค่าความทึบแสงควันดำ (เกณฑ์ใหม่ ตรอ. ≤ 20% / วิกฤต 30%)
                       </span>
                       <span className="text-base font-bold text-[var(--color-ink)] tabular-nums">
                         {latestAnalysis.vehicle_analysis.smoke_opacity_percent}%
@@ -821,7 +1045,7 @@ export function DriverUploadTab({
                         className={`h-full rounded-full transition-transform ${
                           latestAnalysis.vehicle_analysis.smoke_opacity_percent >= 30
                             ? 'bg-[#B42318]'
-                            : latestAnalysis.vehicle_analysis.smoke_opacity_percent >= 21
+                            : latestAnalysis.vehicle_analysis.smoke_opacity_percent > 20
                               ? 'bg-[#D97706]'
                               : 'bg-[#0F7653]'
                         }`}
@@ -834,7 +1058,13 @@ export function DriverUploadTab({
                       />
                       <div
                         aria-hidden="true"
-                        className="absolute top-0 bottom-0 left-[30%] w-0.5 bg-[#111C18]"
+                        title="เกณฑ์ใหม่ ตรอ. 20%"
+                        className="absolute top-0 bottom-0 left-[20%] w-0.5 bg-[#D97706]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        title="เพดานวิกฤต 30%"
+                        className="absolute top-0 bottom-0 left-[30%] w-0.5 bg-[#B42318]"
                       />
                     </div>
                   </div>
@@ -922,14 +1152,16 @@ export function DriverUploadTab({
                       {showRawJson ? 'ซ่อนโครงสร้าง JSON' : 'ดูโครงสร้าง JSON (SPEC.md)'}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onGoToDashboard(latestAnalysis.vehicle_id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
-                    >
-                      <span>ดูประวัติรถคันนี้ในแดชบอร์ด</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
+                    {currentUser.role === 'MANAGER' && (
+                      <button
+                        type="button"
+                        onClick={() => onGoToDashboard(latestAnalysis.vehicle_id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+                      >
+                        <span>ดูประวัติรถคันนี้ในแดชบอร์ด</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
 
                   {showRawJson && (

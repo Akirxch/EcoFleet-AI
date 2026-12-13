@@ -13,12 +13,31 @@ import type {
 } from '../types/ecofleet';
 
 const INLINE_LIMIT_BYTES = 12 * 1024 * 1024;
+const SERVERLESS_PROXY_LIMIT_BYTES = 3_500_000;
 const FILE_POLL_INTERVAL_MS = 1500;
 const FILE_POLL_TIMEOUT_MS = 60000;
 const DIESEL_PRICE_THB_PER_LITER = 33;
 const TGO_CO2_KG_PER_LITER = 2.7;
 const GASOLINE_PRICE_THB_PER_LITER = 36;
 const TGO_GASOLINE_CO2_KG_PER_LITER = 2.31;
+
+export async function checkBackendApiStatus(): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch('/api/health', {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { backendConfigured?: boolean };
+    return Boolean(data?.backendConfigured);
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 function calculateDeterministicCo2Kg(
   fuelWasteThbPerMonth: number,
@@ -49,6 +68,7 @@ export interface AnalyzeWithGeminiParams {
   exhaustFile: File | null;
   driverFile: File | null;
   receiptFile: File | null;
+  useBackendProxy?: boolean;
   onProgress?: (stage: string) => void;
 }
 
@@ -174,17 +194,13 @@ export async function analyzeWithGemini({
   exhaustFile,
   driverFile,
   receiptFile,
+  useBackendProxy = false,
   onProgress,
 }: AnalyzeWithGeminiParams): Promise<EcoFleetAnalysisResult> {
   const trimmedKey = apiKey.trim();
-  if (!trimmedKey) {
-    throw new Error('กรุณาระบุ Gemini API Key ในเมนูตั้งค่าก่อนเริ่มวิเคราะห์');
-  }
   if (!exhaustFile || !driverFile) {
     throw new Error('กรุณาแนบทั้งวิดีโอท่อไอเสียและวิดีโอคนขับยืนยันตัวตน');
   }
-
-  const ai = new GoogleGenAI({ apiKey: trimmedKey });
 
   const distanceKm = Math.max(0, billInput.odometer_km - billInput.previous_odometer_km);
   const efficiencyKmPerL =
@@ -192,12 +208,22 @@ export async function analyzeWithGemini({
 
   const totalBytes =
     exhaustFile.size + driverFile.size + (receiptFile ? receiptFile.size : 0);
-  const useFilesApi = totalBytes > INLINE_LIMIT_BYTES;
+  const shouldUseProxy =
+    useBackendProxy && (totalBytes <= SERVERLESS_PROXY_LIMIT_BYTES || !trimmedKey);
+
+  if (!shouldUseProxy && !trimmedKey) {
+    throw new Error('กรุณาระบุ Gemini API Key ในเมนูตั้งค่า หรือเปิดใช้ Backend API Key บน Server');
+  }
+
+  const ai = !shouldUseProxy ? new GoogleGenAI({ apiKey: trimmedKey }) : null;
+  const useFilesApi = !shouldUseProxy && totalBytes > INLINE_LIMIT_BYTES;
 
   onProgress?.(
-    useFilesApi
-      ? 'กำลังอัปโหลดวิดีโอขนาดใหญ่ขึ้น Gemini Files API...'
-      : 'กำลังเข้ารหัสวิดีโอและข้อมูลบิลน้ำมัน...',
+    shouldUseProxy
+      ? 'กำลังส่งข้อมูลผ่าน Backend Server (API Key ฝั่งเซิร์ฟเวอร์)...'
+      : useFilesApi
+        ? 'กำลังอัปโหลดวิดีโอขนาดใหญ่ขึ้น Gemini Files API...'
+        : 'กำลังเข้ารหัสวิดีโอและข้อมูลบิลน้ำมัน...',
   );
 
   const mediaParts: Array<
@@ -208,7 +234,7 @@ export async function analyzeWithGemini({
 
   const attachMedia = async (label: string, file: File) => {
     mediaParts.push({ text: label });
-    if (useFilesApi) {
+    if (useFilesApi && ai) {
       const part = await uploadAndWaitFile(ai, file);
       mediaParts.push(part);
     } else {
@@ -234,7 +260,7 @@ export async function analyzeWithGemini({
     fuelType === 'GASOLINE' ? TGO_GASOLINE_CO2_KG_PER_LITER : TGO_CO2_KG_PER_LITER;
 
   await attachMedia(
-    'หลักฐานที่ 1: คลิปวิดีโอท่อไอเสียขณะเร่งเครื่อง (Snap-Acceleration Test) ใช้ประเมินค่าความทึบแสงควันดำเทียบมาตรฐาน ตรอ. 30% และฟังเสียงเครื่องยนต์เพื่อวิเคราะห์อาการสึกหรอ',
+    'หลักฐานที่ 1: คลิปวิดีโอท่อไอเสียขณะเร่งเครื่อง (Snap-Acceleration Test) ใช้ประเมินค่าความทึบแสงควันดำเทียบเกณฑ์ใหม่ ตรอ. ≤ 20% (บังคับใช้ 1 พ.ย. 2568) และเพดานวิกฤต 30% ร่วมกับเสียงเครื่องยนต์เพื่อวิเคราะห์อาการสึกหรอ',
     exhaustFile,
   );
   await attachMedia(
@@ -245,7 +271,7 @@ export async function analyzeWithGemini({
     await attachMedia('หลักฐานที่ 3: ภาพใบเสร็จเติมน้ำมันสำหรับตรวจสอบประกอบบิล', receiptFile);
   }
 
-  const systemPrompt = `คุณคือระบบ EcoFleet AI ผู้เชี่ยวชาญด้านการวิเคราะห์สุขภาพเครื่องยนต์${fuelType === 'GASOLINE' ? 'เบนซิน/รถยนต์ส่วนบุคคล และเครื่องยนต์' : 'ดีเซลเชิงพาณิชย์'} มาตรฐานควันดำ ตรอ. (เพดาน 30%) การประเมินความประหยัดน้ำมันและคาร์บอน รวมถึงการคัดกรองความพร้อมและความปลอดภัยของผู้ขับขี่ (Sobriety & Fatigue Detection)
+  const systemPrompt = `คุณคือระบบ FleetPulso AI ผู้เชี่ยวชาญด้านการวิเคราะห์สุขภาพเครื่องยนต์${fuelType === 'GASOLINE' ? 'เบนซิน/รถยนต์ส่วนบุคคล และเครื่องยนต์' : 'ดีเซลเชิงพาณิชย์'} เกณฑ์ควันดำใหม่ ตรอ. ≤ 20% (บังคับใช้ 1 พ.ย. 2568) และเพดานวิกฤต 30% การประเมินความประหยัดน้ำมันและคาร์บอน รวมถึงการคัดกรองความพร้อมและความปลอดภัยของผู้ขับขี่ (Sobriety & Fatigue Detection)
 
 ข้อมูลบิลน้ำมันและรถที่ส่งเข้ามา:
 - ประเภทรถ: ${vehicleCategoryLabel} (เชื้อเพลิง: ${fuelTypeLabel})
@@ -256,83 +282,98 @@ export async function analyzeWithGemini({
 - ปริมาณน้ำมันที่เติม: ${billInput.fuel_liters} ลิตร (ยอดเงิน ${billInput.fuel_cost_thb} บาท, อัตราสิ้นเปลือง ${efficiencyKmPerL} กม./ลิตร)
 
 ข้อกำหนดการประเมิน:
-1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): 0-20% จัดเป็น NORMAL (สีเขียว ปกติ), 21-29% จัดเป็น WARNING (สีเหลือง เตือนเชิงป้องกันก่อนเกินเกณฑ์กฎหมาย 30%), >= 30% จัดเป็น CRITICAL (สีแดง เกินเกณฑ์มาตรฐาน ตรอ. 30%)
+1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): 0-20% จัดเป็น NORMAL (สีเขียว ผ่านเกณฑ์ใหม่ ตรอ. ≤ 20%), 21-29% จัดเป็น WARNING (สีเหลือง เกินเกณฑ์ใหม่ >20% เตือนซ่อมภายใน 7 วันก่อนถึงเพดานวิกฤต), >= 30% จัดเป็น CRITICAL (สีแดง วิกฤต เสี่ยงถูกปรับ 5,000 บ. และพ่นห้ามใช้)
 2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมัน${fuelTypeLabel}ราว ${fuelPricePerLiter} บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ ${tgoFactor} กก. CO2/ลิตร ตามค่ามาตรฐาน อบก. / TGO) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
 3. ประเมิน speech_clarity_score (0-100), intoxication_risk (LOW/MEDIUM/HIGH), fatigue_indicator (NORMAL/MODERATE/HIGH), และ driver_status (PASS/REVIEW_REQUIRED/FAIL) จากหลักฐานที่ 2
 4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED
 5. เขียนคำอธิบายใน suspected_issue, recommended_action และ notes เป็นภาษาไทยที่กระชับ ชัดเจน เชิงวิศวกรรมและความปลอดภัย`;
 
-  onProgress?.(`กำลังวิเคราะห์ Multimodal Video ผ่าน ${model}...`);
+  let rawText = '';
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: [
-      {
-        role: 'user',
-        parts: [{ text: systemPrompt }, ...mediaParts],
-      },
-    ],
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          claim_id: { type: Type.STRING },
-          timestamp: { type: Type.STRING },
-          vehicle_id: { type: Type.STRING },
-          driver_id: { type: Type.STRING },
-          vehicle_analysis: {
-            type: Type.OBJECT,
-            properties: {
-              smoke_opacity_percent: { type: Type.NUMBER },
-              engine_status: { type: Type.STRING },
-              suspected_issue: { type: Type.STRING },
-              estimated_fuel_waste_thb_per_month: { type: Type.NUMBER },
-              potential_co2_reduction_kg_per_month: { type: Type.NUMBER },
-              recommended_action: { type: Type.STRING },
-            },
-            required: [
-              'smoke_opacity_percent',
-              'engine_status',
-              'suspected_issue',
-              'estimated_fuel_waste_thb_per_month',
-              'potential_co2_reduction_kg_per_month',
-              'recommended_action',
-            ],
-          },
-          driver_sobriety_analysis: {
-            type: Type.OBJECT,
-            properties: {
-              speech_clarity_score: { type: Type.NUMBER },
-              intoxication_risk: { type: Type.STRING },
-              fatigue_indicator: { type: Type.STRING },
-              driver_status: { type: Type.STRING },
-              notes: { type: Type.STRING },
-            },
-            required: [
-              'speech_clarity_score',
-              'intoxication_risk',
-              'fatigue_indicator',
-              'driver_status',
-              'notes',
-            ],
-          },
-          fuel_claim_approval: { type: Type.STRING },
+  if (shouldUseProxy) {
+    onProgress?.(`กำลังวิเคราะห์ผ่าน Backend Proxy (${model})...`);
+    const proxyRes = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, systemPrompt, mediaParts }),
+    });
+    const payload = (await proxyRes.json()) as { rawText?: string; error?: string };
+    if (!proxyRes.ok) {
+      throw new Error(payload.error || 'เกิดข้อผิดพลาดระหว่างเชื่อมต่อ Backend Gemini API');
+    }
+    rawText = payload.rawText ?? '';
+  } else if (ai) {
+    onProgress?.(`กำลังวิเคราะห์ Multimodal Video ผ่าน ${model}...`);
+    const response = await ai.models.generateContent({
+      model,
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: systemPrompt }, ...mediaParts],
         },
-        required: [
-          'claim_id',
-          'timestamp',
-          'vehicle_id',
-          'driver_id',
-          'vehicle_analysis',
-          'driver_sobriety_analysis',
-          'fuel_claim_approval',
-        ],
+      ],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            claim_id: { type: Type.STRING },
+            timestamp: { type: Type.STRING },
+            vehicle_id: { type: Type.STRING },
+            driver_id: { type: Type.STRING },
+            vehicle_analysis: {
+              type: Type.OBJECT,
+              properties: {
+                smoke_opacity_percent: { type: Type.NUMBER },
+                engine_status: { type: Type.STRING },
+                suspected_issue: { type: Type.STRING },
+                estimated_fuel_waste_thb_per_month: { type: Type.NUMBER },
+                potential_co2_reduction_kg_per_month: { type: Type.NUMBER },
+                recommended_action: { type: Type.STRING },
+              },
+              required: [
+                'smoke_opacity_percent',
+                'engine_status',
+                'suspected_issue',
+                'estimated_fuel_waste_thb_per_month',
+                'potential_co2_reduction_kg_per_month',
+                'recommended_action',
+              ],
+            },
+            driver_sobriety_analysis: {
+              type: Type.OBJECT,
+              properties: {
+                speech_clarity_score: { type: Type.NUMBER },
+                intoxication_risk: { type: Type.STRING },
+                fatigue_indicator: { type: Type.STRING },
+                driver_status: { type: Type.STRING },
+                notes: { type: Type.STRING },
+              },
+              required: [
+                'speech_clarity_score',
+                'intoxication_risk',
+                'fatigue_indicator',
+                'driver_status',
+                'notes',
+              ],
+            },
+            fuel_claim_approval: { type: Type.STRING },
+          },
+          required: [
+            'claim_id',
+            'timestamp',
+            'vehicle_id',
+            'driver_id',
+            'vehicle_analysis',
+            'driver_sobriety_analysis',
+            'fuel_claim_approval',
+          ],
+        },
       },
-    },
-  });
+    });
+    rawText = response.text ?? '';
+  }
 
-  const rawText = response.text;
   if (!rawText) {
     throw new Error('Gemini API ไม่ส่งข้อมูลตอบกลับ');
   }
