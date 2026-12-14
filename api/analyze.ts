@@ -1,15 +1,17 @@
 import { GoogleGenAI, Type } from '@google/genai';
 
+interface AnalyzePayload {
+  model?: string;
+  systemPrompt?: string;
+  mediaParts?: Array<
+    | { text: string }
+    | { inlineData: { mimeType: string; data: string } }
+  >;
+}
+
 interface MinimalRequest {
   method?: string;
-  body?: {
-    model?: string;
-    systemPrompt?: string;
-    mediaParts?: Array<
-      | { text: string }
-      | { inlineData: { mimeType: string; data: string } }
-    >;
-  };
+  body?: AnalyzePayload | string;
 }
 
 interface MinimalResponse {
@@ -37,7 +39,18 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     return;
   }
 
-  const body = req.body ?? {};
+  const rawBody = req.body;
+  let body: AnalyzePayload = {};
+  if (typeof rawBody === 'string') {
+    try {
+      body = JSON.parse(rawBody) as AnalyzePayload;
+    } catch {
+      res.status(400).json({ error: 'รูปแบบข้อมูล JSON ไม่ถูกต้อง' });
+      return;
+    }
+  } else if (rawBody && typeof rawBody === 'object') {
+    body = rawBody;
+  }
   const systemPrompt = typeof body.systemPrompt === 'string' ? body.systemPrompt : '';
   const mediaParts = Array.isArray(body.mediaParts) ? body.mediaParts : [];
   const requestedModel = typeof body.model === 'string' && VALID_MODELS.has(body.model)
@@ -121,7 +134,19 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
 
     res.status(200).json({ rawText: response.text ?? '' });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดฝั่ง Backend Gemini API';
-    res.status(502).json({ error: message });
+    const rawMessage = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดฝั่ง Backend Gemini API';
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(rawMessage)) {
+      res.status(429).json({
+        error: `โควตา Gemini API สำหรับรุ่น ${requestedModel} เต็มหรือไม่รองรับ Free Tier แนะนำสลับเป็นรุ่น gemini-4-hydrogen ในเมนูตั้งค่า หรือเปิด Billing บน Google AI Studio`,
+      });
+      return;
+    }
+    if (/503|UNAVAILABLE|high demand/i.test(rawMessage)) {
+      res.status(503).json({
+        error: `โมเดล ${requestedModel} กำลังมีผู้ใช้งานหนาแน่นชั่วคราว (503) กรุณารอสักครู่แล้วกดวิเคราะห์ใหม่อีกครั้ง`,
+      });
+      return;
+    }
+    res.status(502).json({ error: rawMessage });
   }
 }

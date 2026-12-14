@@ -44,6 +44,9 @@ type LightingStatus = 'checking' | 'good' | 'dark' | 'bright';
 const RECORD_DURATION_SECONDS = 6;
 const FIRST_FRAME_TIMEOUT_MS = 1200;
 const RECORDER_TIMESLICE_MS = 250;
+const LIVE_VIDEO_BITRATE_BPS = 650_000;
+const ENGINE_AUDIO_BITRATE_BPS = 96_000;
+const SPEECH_AUDIO_BITRATE_BPS = 64_000;
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) {
@@ -177,8 +180,9 @@ async function requestCameraStream(
     return await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: { ideal: facingMode },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        width: { ideal: 854 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 20, max: 24 },
       },
       audio: buildAudioConstraints(audioMode),
     });
@@ -597,9 +601,20 @@ export function VideoCaptureCard({
 
       const chunks: BlobPart[] = [];
       const preferredMime = pickSupportedMimeType();
-      const recorder = preferredMime
-        ? new MediaRecorder(stream, { mimeType: preferredMime })
-        : new MediaRecorder(stream);
+      const recorderOptions: MediaRecorderOptions = {
+        videoBitsPerSecond: LIVE_VIDEO_BITRATE_BPS,
+        audioBitsPerSecond:
+          audioMode === 'engine' ? ENGINE_AUDIO_BITRATE_BPS : SPEECH_AUDIO_BITRATE_BPS,
+        ...(preferredMime ? { mimeType: preferredMime } : {}),
+      };
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, recorderOptions);
+      } catch {
+        recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+      }
       recorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
