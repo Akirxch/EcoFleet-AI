@@ -32,9 +32,9 @@ export function openMonthlyFleetReport(
     minute: '2-digit',
   });
 
-  // Reference 10-truck fleet math (scaled dynamically from diesel price 33 THB/L)
+  // Reference 10-truck fleet math (1,500 L/month = 6,000 km @ 4 km/L * 33 THB/L = 49,500 THB/truck/month)
   const fleetScale = Math.max(1, kpis.totalVehicles);
-  const avgMonthlyFuelCostPerTruck = 42000; // ~1,270 L/month * 33 THB
+  const avgMonthlyFuelCostPerTruck = 49500; // 1,500 L/month * 33 THB
   const subscriptionPerTruck = 299;
 
   const scenarios = [
@@ -219,7 +219,7 @@ export function openMonthlyFleetReport(
       <div>
         <div class="brand">FleetPulso · Monthly Executive &amp; ESG Scope 3 Summary</div>
         <h1>รายงานสุขภาพฟลีท ค่าน้ำมัน และศักยภาพลดคาร์บอนประจำเดือน</h1>
-        <p class="meta">ออกรายงานเมื่อ: ${escapeHtml(generatedLabel)} · ค่าอ้างอิง TGO 2.70 kgCO₂e/ลิตร · เกณฑ์คัดกรองควันดำใหม่ ตรอ. ≤ 20% (วิกฤต ≥ 30%)</p>
+        <p class="meta">ออกรายงานเมื่อ: ${escapeHtml(generatedLabel)} · ค่าอ้างอิง TGO 2.70 kg CO₂/ลิตร (2.7078 kgCO₂e) · เกณฑ์คัดกรองควันดำใหม่ ตรอ. ≤ 20% (วิกฤต ≥ 30%)</p>
       </div>
       <button class="print-btn" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button>
     </div>
@@ -266,7 +266,7 @@ export function openMonthlyFleetReport(
       </tbody>
     </table>
 
-    <h2>2. ตารางวิเคราะห์ความคุ้มค่า (3-Scenario ROI สำหรับฟลีท 10 คัน · ค่าบริการ ฿299/คัน/เดือน)</h2>
+    <h2>2. ตารางวิเคราะห์ความคุ้มค่า (3-Scenario ROI สำหรับฟลีท 10 คัน · ฐานดีเซล ฿49,500/คัน/ด. · ค่าบริการ ฿299/คัน/เดือน)</h2>
     <table>
       <thead>
         <tr>

@@ -339,7 +339,7 @@ export const INITIAL_MOCK_CLAIMS: FleetClaimRecord[] = [
       vehicle_analysis: {
         smoke_opacity_percent: 38,
         engine_status: 'CRITICAL',
-        suspected_issue: 'ควันดำเกินเกณฑ์มาตรฐาน ตรอ. 30% เสี่ยงถูกปรับและพ่นห้ามใช้ คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
+        suspected_issue: 'ควันดำเกินเกณฑ์ใหม่ ตรอ. 20% และทะลุเพดานวิกฤต 30% เสี่ยงถูกปรับ 5,000 บ. และพ่นห้ามใช้ คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
         estimated_fuel_waste_thb_per_month: 11480,
         potential_co2_reduction_kg_per_month: 939,
         recommended_action: 'งดปล่อยรถวิ่งงานทันทีและส่งซ่อมชุดเทอร์โบและหัวฉีดเร่งด่วน',
@@ -372,7 +372,7 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
   {
     id: 'preset-warning',
     label: '70-1234 · สมชาย (เตือนควันดำ 27%)',
-    summary: 'รถบรรทุก 6 ล้อ เริ่มเผาไหม้ไม่สมบูรณ์ ควันดำ 27% (ยังไม่เกิน 30%) แต่คนขับผ่านเกณฑ์ปกติ',
+    summary: 'รถบรรทุก 6 ล้อ เริ่มเผาไหม้ไม่สมบูรณ์ ควันดำ 27% (เกินเกณฑ์ใหม่ ตรอ. 20% ใกล้เพดานวิกฤต 30%) แต่คนขับผ่านเกณฑ์ปกติ',
     billInput: {
       vehicle_id: '70-1234',
       vehicle_model: 'Isuzu FRR 210 ตู้ทึบ 6 ล้อ',
@@ -428,7 +428,7 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
       vehicle_analysis: {
         smoke_opacity_percent: 14,
         engine_status: 'NORMAL',
-        suspected_issue: 'การเผาไหม้สมบูรณ์ ควันใสต่ำกว่าเกณฑ์ ตรอ. และเสียงเครื่องยนต์เดินเรียบ',
+        suspected_issue: 'การเผาไหม้สมบูรณ์ ควันใสต่ำกว่าเกณฑ์ใหม่ ตรอ. (≤ 20%) และเสียงเครื่องยนต์เดินเรียบ',
         estimated_fuel_waste_thb_per_month: 0,
         potential_co2_reduction_kg_per_month: 0,
         recommended_action: 'อนุมัติใช้งานต่อเนื่องและบำรุงรักษาตามรอบปกติ',
@@ -446,7 +446,7 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
   {
     id: 'preset-critical',
     label: '72-4501 · ประเสริฐ (วิกฤต 38% + เสี่ยงมึนเมา)',
-    summary: 'รถพ่วงควันดำ 38% เกินเกณฑ์ ตรอ. 30% ร่วมกับคนขับพูดไม่ชัดและมีความเสี่ยงมึนเมาสูง',
+    summary: 'รถพ่วงควันดำ 38% เกินเกณฑ์ใหม่ ตรอ. 20% และทะลุเพดานวิกฤต 30% ร่วมกับคนขับพูดไม่ชัดและมีความเสี่ยงมึนเมาสูง',
     billInput: {
       vehicle_id: '72-4501',
       vehicle_model: 'Fuso Fighter FN2527 รถพ่วง',
@@ -465,7 +465,7 @@ export const MOCK_SCENARIO_PRESETS: MockScenarioPreset[] = [
       vehicle_analysis: {
         smoke_opacity_percent: 38,
         engine_status: 'CRITICAL',
-        suspected_issue: 'ควันดำเกินมาตรฐาน ตรอ. 30% เสี่ยงถูกปรับ 5,000 บ. คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
+        suspected_issue: 'ควันดำเกินเกณฑ์ใหม่ ตรอ. 20% และทะลุเพดานวิกฤต 30% เสี่ยงถูกปรับ 5,000 บ. และพ่นห้ามใช้ คาดว่าเทอร์โบรั่วหรือหัวฉีดค้าง',
         estimated_fuel_waste_thb_per_month: 11480,
         potential_co2_reduction_kg_per_month: 939,
         recommended_action: 'งดปล่อยรถออกวิ่งงานและส่งซ่อมชุดเทอร์โบและหัวฉีดทันที',
