@@ -480,7 +480,7 @@
         <option value="1000">เป้าหมายขยายผลบนสไลด์ (1,000 คัน / ปี)</option>
       </select>
       <label for="companyInput">ชื่อบริษัท:</label>
-      <input id="companyInput" type="text" value="บริษัท เอสดับบลิวยู กรีน โลจิสติกส์ จำกัด" size="30" />
+      <input id="companyInput" type="text" value="บจก. สยามโลจิสติกส์ ฟลีท" size="30" />
     </div>
     <button type="button" class="btn-print" onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF (A4)</button>
   </div>
@@ -508,9 +508,9 @@
 
             <div class="recipient-box">
               <div class="recipient-label">ขอรับรองว่าผู้ประกอบการขนส่งและฟลีทรถเชิงพาณิชย์ (Certified Fleet Operator)</div>
-              <div class="recipient-name" id="displayCompany">บริษัท เอสดับบลิวยู กรีน โลจิสติกส์ จำกัด</div>
+              <div class="recipient-name" id="displayCompany">บจก. สยามโลจิสติกส์ ฟลีท</div>
               <div class="recipient-meta">
-                <span><strong>เลขที่ใบรับรอง:</strong> ECF-ESG-2026-TH00142</span>
+                <span><strong>เลขที่ใบรับรอง:</strong> FLP-ESG-2026-TH00142</span>
                 <span><strong>จำนวนรถในระบบ:</strong> <span id="displayTrucks">20 คัน</span></span>
                 <span><strong>รอบระยะเวลาตรวจรับรอง:</strong> 1 ม.ค. – 31 ธ.ค. 2569</span>
               </div>
@@ -741,7 +741,7 @@
     });
 
     companyInput.addEventListener("input", () => {
-      document.getElementById("displayCompany").textContent = companyInput.value.trim() || "บริษัท เอสดับบลิวยู กรีน โลจิสติกส์ จำกัด";
+      document.getElementById("displayCompany").textContent = companyInput.value.trim() || "บจก. สยามโลจิสติกส์ ฟลีท";
     });
   </script>
 </body>

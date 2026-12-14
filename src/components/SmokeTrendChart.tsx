@@ -25,7 +25,7 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
   const width = 640;
   const height = 268;
   const padLeft = 48;
-  const padRight = showEfficiency ? 48 : 24;
+  const padRight = showEfficiency ? 66 : 24;
   const padTop = 22;
   const padBottom = 36;
   const plotPadX = 28;

@@ -89,7 +89,11 @@ export function ApiSettingsModal({
               Gemini API Key (คีย์สำรองสำหรับทดสอบบนเครื่อง / Local Dev Fallback)
             </label>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
-              ใช้เฉพาะกรณีรันทดสอบในเครื่องที่ยังไม่ได้ตั้งค่า Backend Proxy (`/api/analyze`)
+              ใช้เฉพาะกรณีรันทดสอบในเครื่องที่ยังไม่ได้ตั้งค่า Backend Proxy (
+              <code className="rounded bg-[var(--color-surface-subtle)] px-1 py-0.5 font-mono text-xs text-[var(--color-ink)]">
+                /api/analyze
+              </code>
+              )
             </p>
             <div className="relative mt-2">
               <input
@@ -125,13 +129,13 @@ export function ApiSettingsModal({
               className="mt-2 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] focus:border-[var(--color-accent)] focus:outline-none"
             >
               <option value="gemini-4-hydrogen">
-                gemini-4-hydrogen (แนะนำ — เร็ว ประหยัด เหมาะกับวิเคราะห์วิดีโอฟลีท)
+                gemini-4-hydrogen (แนะนำ — Free Tier ใช้ได้ เร็ว ประหยัด เหมาะกับวิดีโอฟลีท)
               </option>
               <option value="gemini-4-carbon">
-                gemini-4-carbon (วิเคราะห์เชิงลึกและความเสี่ยงซับซ้อน)
+                gemini-4-carbon (วิเคราะห์เชิงลึกและความเสี่ยงซับซ้อน · ต้องเปิด Billing)
               </option>
               <option value="gemini-4-neon">
-                gemini-4-neon (Frontier Reasoning / Fleet Audit)
+                gemini-4-neon (Frontier Reasoning / Fleet Audit · ต้องเปิด Billing)
               </option>
             </select>
           </div>
