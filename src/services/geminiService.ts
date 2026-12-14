@@ -1,5 +1,11 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { MOCK_SCENARIO_PRESETS } from '../data/mockFleetData';
+import {
+  compressImageToJpegBase64,
+  fileToBase64,
+  normalizeMediaMimeType,
+  prepareMediaPartsForProxy,
+} from './mediaCompressor';
 import type {
   DriverStatus,
   EcoFleetAnalysisResult,
@@ -13,7 +19,8 @@ import type {
 } from '../types/ecofleet';
 
 const INLINE_LIMIT_BYTES = 12 * 1024 * 1024;
-const SERVERLESS_PROXY_LIMIT_BYTES = 3_500_000;
+const SERVERLESS_PROXY_RAW_LIMIT_BYTES = 2_700_000;
+const SERVERLESS_PROXY_JSON_HARD_LIMIT_BYTES = 4_250_000;
 const FILE_POLL_INTERVAL_MS = 1500;
 const FILE_POLL_TIMEOUT_MS = 60000;
 const DIESEL_PRICE_THB_PER_LITER = 33;
@@ -133,25 +140,8 @@ function normalizeApproval(
   return 'APPROVED';
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result !== 'string') {
-        reject(new Error('ไม่สามารถอ่านไฟล์สื่อได้'));
-        return;
-      }
-      const commaIndex = result.indexOf(',');
-      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
-    };
-    reader.onerror = () => reject(new Error(`อ่านไฟล์ ${file.name} ไม่สำเร็จ`));
-    reader.readAsDataURL(file);
-  });
-}
-
 async function uploadAndWaitFile(ai: GoogleGenAI, file: File) {
-  const mimeType = file.type || 'video/mp4';
+  const mimeType = normalizeMediaMimeType(file.type, 'video/mp4');
   const uploaded = await ai.files.upload({
     file,
     config: { mimeType },
@@ -209,7 +199,9 @@ export async function analyzeWithGemini({
   const totalBytes =
     exhaustFile.size + driverFile.size + (receiptFile ? receiptFile.size : 0);
   const shouldUseProxy =
-    useBackendProxy && (totalBytes <= SERVERLESS_PROXY_LIMIT_BYTES || !trimmedKey);
+    useBackendProxy && (totalBytes <= SERVERLESS_PROXY_RAW_LIMIT_BYTES || !trimmedKey);
+  const needsProxyCompaction =
+    shouldUseProxy && totalBytes > SERVERLESS_PROXY_RAW_LIMIT_BYTES;
 
   if (!shouldUseProxy && !trimmedKey) {
     throw new Error('กรุณาระบุ Gemini API Key ในเมนูตั้งค่า หรือเปิดใช้ Backend API Key บน Server');
@@ -219,11 +211,13 @@ export async function analyzeWithGemini({
   const useFilesApi = !shouldUseProxy && totalBytes > INLINE_LIMIT_BYTES;
 
   onProgress?.(
-    shouldUseProxy
-      ? 'กำลังส่งข้อมูลผ่าน Backend Server (API Key ฝั่งเซิร์ฟเวอร์)...'
-      : useFilesApi
-        ? 'กำลังอัปโหลดวิดีโอขนาดใหญ่ขึ้น Gemini Files API...'
-        : 'กำลังเข้ารหัสวิดีโอและข้อมูลบิลน้ำมัน...',
+    needsProxyCompaction
+      ? `ไฟล์รวมขนาด ${(totalBytes / (1024 * 1024)).toFixed(1)} MB — กำลังบีบอัดเฟรมภาพและเสียง 16 kHz อัตโนมัติสำหรับส่งเข้าเซิร์ฟเวอร์...`
+      : shouldUseProxy
+        ? 'กำลังส่งข้อมูลผ่าน Backend Server (API Key ฝั่งเซิร์ฟเวอร์)...'
+        : useFilesApi
+          ? 'กำลังอัปโหลดวิดีโอขนาดใหญ่ขึ้น Gemini Files API...'
+          : 'กำลังเข้ารหัสวิดีโอและข้อมูลบิลน้ำมัน...',
   );
 
   const mediaParts: Array<
@@ -233,15 +227,24 @@ export async function analyzeWithGemini({
   > = [];
 
   const attachMedia = async (label: string, file: File) => {
+    if (shouldUseProxy) {
+      const prepared = await prepareMediaPartsForProxy(label, file, needsProxyCompaction);
+      mediaParts.push(...prepared.parts);
+      return;
+    }
+
     mediaParts.push({ text: label });
     if (useFilesApi && ai) {
       const part = await uploadAndWaitFile(ai, file);
       mediaParts.push(part);
+    } else if (file.type.startsWith('image/') && file.size > 300_000) {
+      const compressed = await compressImageToJpegBase64(file);
+      mediaParts.push({ inlineData: compressed });
     } else {
       const base64 = await fileToBase64(file);
       mediaParts.push({
         inlineData: {
-          mimeType: file.type || 'video/mp4',
+          mimeType: normalizeMediaMimeType(file.type, 'video/mp4'),
           data: base64,
         },
       });
@@ -291,15 +294,49 @@ export async function analyzeWithGemini({
   let rawText = '';
 
   if (shouldUseProxy) {
-    onProgress?.(`กำลังวิเคราะห์ผ่าน Backend Proxy (${model})...`);
+    const requestBody = JSON.stringify({ model, systemPrompt, mediaParts });
+    const requestBytes = new TextEncoder().encode(requestBody).length;
+    if (requestBytes > SERVERLESS_PROXY_JSON_HARD_LIMIT_BYTES) {
+      const sizeMb = (requestBytes / (1024 * 1024)).toFixed(2);
+      throw new Error(
+        `ข้อมูลสื่อหลังเตรียมส่งมีขนาด ${sizeMb} MB เกินขีดจำกัดของ Backend Server (4.5 MB) กรุณาลองถ่ายคลิปใหม่ 6 วินาทีจากกล้องในเว็บ หรือใส่ Gemini API Key ส่วนตัวในเมนูตั้งค่าเพื่ออัปโหลดไฟล์ใหญ่ตรงผ่าน Files API`,
+      );
+    }
+
+    onProgress?.(
+      needsProxyCompaction
+        ? `กำลังส่งเฟรมภาพ+เสียงที่บีบอัดแล้ว (${(requestBytes / (1024 * 1024)).toFixed(2)} MB) วิเคราะห์ผ่าน ${model}...`
+        : `กำลังวิเคราะห์ผ่าน Backend Proxy (${model})...`,
+    );
     const proxyRes = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, systemPrompt, mediaParts }),
+      body: requestBody,
     });
-    const payload = (await proxyRes.json()) as { rawText?: string; error?: string };
+    const rawBody = await proxyRes.text();
+    let payload: { rawText?: string; error?: string } = {};
+    try {
+      payload = rawBody ? (JSON.parse(rawBody) as { rawText?: string; error?: string }) : {};
+    } catch {
+      if (proxyRes.status === 413 || /Request Entity Too Large/i.test(rawBody)) {
+        throw new Error(
+          'ไฟล์สื่อมีขนาดใหญ่เกินขีดจำกัดของเซิร์ฟเวอร์ Vercel (4.5 MB) กรุณาลองถ่ายคลิปใหม่ 6 วินาที หรือกรอก Gemini API Key ส่วนตัวในเมนูตั้งค่าเพื่อใช้ Files API',
+        );
+      }
+      if (proxyRes.status === 504 || /FUNCTION_INVOCATION_TIMEOUT|timed out/i.test(rawBody)) {
+        throw new Error(
+          'เซิร์ฟเวอร์ใช้เวลาวิเคราะห์นานเกินกำหนด (Timeout) กรุณากดลองใหม่อีกครั้ง หรือใช้คลิปที่สั้นลง',
+        );
+      }
+      throw new Error(
+        `เซิร์ฟเวอร์ตอบกลับผิดปกติ (HTTP ${proxyRes.status}): ${rawBody.slice(0, 140)}`,
+      );
+    }
+
     if (!proxyRes.ok) {
-      throw new Error(payload.error || 'เกิดข้อผิดพลาดระหว่างเชื่อมต่อ Backend Gemini API');
+      throw new Error(
+        payload.error || `เกิดข้อผิดพลาดระหว่างเชื่อมต่อ Backend Gemini API (HTTP ${proxyRes.status})`,
+      );
     }
     rawText = payload.rawText ?? '';
   } else if (ai) {
