@@ -38,7 +38,7 @@ EcoFleet-AI/
 └── docs/
     ├── business/
     │   ├── EcoFleet_AI_Business_and_Impact_Model.xlsx        # ตาราง Excel ผูกสูตร 6 ชีต (ROI, API Cost, Sensitivity, ESG, TAM/SAM/SOM)
-    │   ├── EcoFleet_AI_Business_Standards_and_Impact_Guide.md # คู่มือสรุปตัวเลขขึ้นสไลด์, กฎหมายควันดำ ตรอ. 30%, ต้นทุน API และ Q&A
+    │   ├── EcoFleet_AI_Business_Standards_and_Impact_Guide.md # คู่มือสรุปตัวเลขขึ้นสไลด์, กฎหมายควันดำใหม่ ตรอ. ≤ 20%, ต้นทุน API และ Q&A
     │   ├── Competitor_and_GTM_Strategy.md                     # ตารางเปรียบเทียบคู่แข่ง, ขนาดตลาด, แผน GTM เชื่อม True x Google และ Risk Matrix
     │   ├── AI_Model_Selection_and_Guardrails.md               # สถาปัตยกรรมเลือกโมเดล Gemini 3 ชั้น, ข้อจำกัด AI, Guardrails และ JSON Schema
     │   └── Customer_Validation_Tracker.md                     # แบบสอบถาม Google Form และตารางบันทึกผลสัมภาษณ์คนหน้างานจริง

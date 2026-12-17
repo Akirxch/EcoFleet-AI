@@ -234,9 +234,9 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
             effPoints.map((pt, idx) => {
               const smokeY = smokePoints[idx].y;
               const clarityY = clarityPoints[idx].y;
-              const tooCloseToSmoke = Math.abs(pt.y - smokeY) < 18;
-              const tooCloseToClarity = Math.abs(pt.y - clarityY) < 16;
-              const effLabelY = tooCloseToSmoke || tooCloseToClarity ? pt.y - 10 : pt.y - 9;
+              const smokeAboveAndClose = smokeY <= pt.y && pt.y - smokeY < 26;
+              const clarityAboveAndClose = clarityY <= pt.y && pt.y - clarityY < 24;
+              const effLabelY = smokeAboveAndClose || clarityAboveAndClose ? pt.y + 15 : pt.y - 10;
               return (
                 <g key={`e-${idx}`}>
                   <circle
@@ -255,7 +255,7 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
                     fontWeight="600"
                     fill="#6D28D9"
                     stroke="#FFFFFF"
-                    strokeWidth="3.5"
+                    strokeWidth="4"
                     strokeLinejoin="round"
                     paintOrder="stroke"
                   >
@@ -271,10 +271,22 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
             const dotColor = isCritical ? '#B42318' : isWarning ? '#D97706' : '#0F6E4F';
             const textColor = isCritical ? '#B42318' : isWarning ? '#B45309' : '#111C18';
             const clarityY = clarityPoints[idx].y;
-            const placeBelow =
-              (pt.val > 20 && pt.val < 30) ||
-              (pt.val >= 30 && clarityY < pt.y && pt.y - clarityY < 26);
-            const labelY = placeBelow ? pt.y + 18 : pt.y - 11;
+            const effY = effPoints[idx].y;
+            const effAboveAndClose = showEfficiency && effY < pt.y && pt.y - effY < 24;
+            const clarityAboveAndClose = clarityY < pt.y && pt.y - clarityY < 24;
+            let labelY: number;
+            if (pt.val >= 12 && pt.val <= 20) {
+              // Keep 12-20% labels cleanly below the 20% dashed threshold line
+              labelY = pt.y + 15;
+            } else if (pt.val > 20 && pt.val <= 25) {
+              // Keep 21-25% labels cleanly below the 20% dashed threshold line
+              labelY = pt.y + 16;
+            } else if (pt.val > 25 && pt.val < 30) {
+              // Place 26-29% above 30% line unless eff dot blocks above, else tuck cleanly above 20% line
+              labelY = effAboveAndClose ? pt.y + 14 : pt.y - 12;
+            } else {
+              labelY = clarityAboveAndClose || effAboveAndClose ? pt.y + 16 : pt.y - 11;
+            }
             return (
               <g key={`s-${idx}`}>
                 <circle
@@ -293,7 +305,7 @@ export function SmokeTrendChart({ history }: SmokeTrendChartProps) {
                   fontWeight="600"
                   fill={textColor}
                   stroke="#FFFFFF"
-                  strokeWidth="4"
+                  strokeWidth="4.5"
                   strokeLinejoin="round"
                   paintOrder="stroke"
                 >

@@ -133,11 +133,21 @@ export function getFleetKpis(
 
   for (const v of vehicles) {
     const va = v.latest_claim.analysis.vehicle_analysis;
-    if (va.engine_status === 'NORMAL') normalCount += 1;
-    else if (va.engine_status === 'WARNING') warningCount += 1;
-    else criticalCount += 1;
+    const repair = v.latest_claim.maintenance_record;
+    const isRepairedToNormal =
+      repair?.status === 'COMPLETED' && repair.post_repair_smoke_percent <= 20;
 
-    totalMonthlyWasteThb += va.estimated_fuel_waste_thb_per_month;
+    if (isRepairedToNormal || va.engine_status === 'NORMAL') {
+      normalCount += 1;
+    } else if (va.engine_status === 'WARNING') {
+      warningCount += 1;
+    } else {
+      criticalCount += 1;
+    }
+
+    if (!isRepairedToNormal) {
+      totalMonthlyWasteThb += va.estimated_fuel_waste_thb_per_month;
+    }
     totalMonthlyCo2Kg += va.potential_co2_reduction_kg_per_month;
   }
 

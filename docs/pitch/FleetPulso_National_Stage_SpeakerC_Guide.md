@@ -3,7 +3,7 @@
 > **รายการแข่งขัน:** AI for Future Workforce Competition (True x Google) — National Stage (Track 4: Sustainability & Environment)  
 > **วันแข่งจริง:** 21 ธันวาคม 2026 *(เหลือเวลาเตรียมตัว 4 วัน: 17–20 ธ.ค.)*  
 > **บทบาทของคุณ:** **ผู้พูด C (Business, ROI, ESG & Closer)** — คุมสไลด์ **8–9** (`3:15–4:40` = 85 วินาที) และเป็นเจ้าของไมค์หลัก Q&A สายธุรกิจ ตัวเลข ROI Unit Economics ตลาด และ ESG  
-> **ลิงก์ระบบจริง:** [Live Demo](https://ecofleetai.vercel.app/) · [GitHub](https://github.com/Akirxch/EcoFleet-AI) · [Canva 10 สไลด์](https://canva.link/s5xval3kwv1ixqq)
+> **ลิงก์ระบบจริง:** [Live Demo](https://fleetpulso.vercel.app/) · [GitHub](https://github.com/Akirxch/EcoFleet-AI) · [Canva 10 สไลด์](https://canva.link/s5xval3kwv1ixqq)
 
 ---
 
@@ -19,7 +19,7 @@
 ### แผนรายวัน (17 – 21 ธันวาคม 2026)
 
 #### วันที่ 1 (17–18 ธ.ค.) — เก็บหลักฐานจริง + ปิดบั๊กด่วนฝั่งเว็บ & GitHub
-- [ ] **เทสยิงวิดีโอจริงเข้า `/api/analyze` บน `https://ecofleetai.vercel.app/`** (ใช้โมเดล `gemini-4-hydrogen` ในโหมด Custom) เพื่อเช็กว่าไม่ติด Error 413/429/503/504 และจับเวลาประมวลผลจริง (วินาที)
+- [ ] **เทสยิงวิดีโอจริงเข้า `/api/analyze` บน `https://fleetpulso.vercel.app/`** (ใช้โมเดล `gemini-4-hydrogen` ในโหมด Custom) เพื่อเช็กว่าไม่ติด Error 413/429/503/504 และจับเวลาประมวลผลจริง (วินาที)
 - [ ] **เก็บ Field-Test รถดีเซลจริงรอบตัว 3–5 คัน (9–15 คลิป):** ถ่ายระยะ 1–1.5 ม. เยื้อง 45° ใน 3 สภาพ (แดดจ้า / ในร่ม / เร่งเครื่องซ้ำ 2 รอบ) เพื่อเอา **2 ตัวเลขจริง** ไปใส่บทพูดและตอบ Q&A:
   1. ค่าความคลาดเคลื่อนเฉลี่ยเมื่อถ่ายคันเดิมซ้ำ (`Consistency: ±___%`)
   2. เวลาประมวลผลเฉลี่ยต่อ 1 เคลม (`___ วินาที`)
@@ -52,7 +52,7 @@
 #### วันที่ 4 (20 ธ.ค. & เช้า 21 ธ.ค.) — Dress Rehearsal & Pre-Flight Check
 - [ ] **Dress Rehearsal เหมือนจริง 100% (2–3 รอบ):** ยืนพูด สบตากรรมการ เปลี่ยนสไลด์จริง กดเดโมจริง ไม่ก้มอ่านโพย
 - [ ] **Pre-Flight Tech Check:**
-  - [ ] ตั้งค่า Chrome บนเครื่องนำเสนอให้ **Allow Pop-ups** สำหรับ `https://ecofleetai.vercel.app/` (เพื่อกดปุ่ม PDF ได้ชัวร์)
+  - [ ] ตั้งค่า Chrome บนเครื่องนำเสนอให้ **Allow Pop-ups** สำหรับ `https://fleetpulso.vercel.app/` (เพื่อกดปุ่ม PDF ได้ชัวร์)
   - [ ] ล็อกอินบัญชี Manager (`manager / fleet1234`) + กด **คืนค่าข้อมูลเริ่มต้น (Reset Mock Data)** ทิ้งไว้ให้พร้อมโชว์ 3 คัน / 10 เคลม
   - [ ] เอามือถือจริงลองสแกน **QR Code สไลด์ 7 และ 10** ว่าเปิดหน้าเว็บได้จริง 100%
   - [ ] เตรียม Hotspot 5G สำรอง, สายชาร์จ, ตัวแปลง HDMI/USB-C, คลิกเกอร์
@@ -70,7 +70,7 @@
 * **Adoption Hook (กลไกทำให้คนขับยอมใช้จริง):** ผูกการตรวจเข้ากับ **"ขั้นตอนเบิกบิลค่าน้ำมันบริษัท"** — คนขับถ่ายคลิปท่อไอเสียขณะเร่งเครื่อง 6 วิ (Raw Engine Audio) + คลิปหน้า/เสียงพูดประโยคยืนยันตัวตน 6 วิ (Speech Clarity) คู่กับเลขไมล์และใบเสร็จ เพิ่มเวลาแค่ **12–13 วินาที** (รวมไม่เกิน 30 วิ) ถึงจะกดเบิกเงินได้
 
 ### 2.2 เส้นแบ่งสำคัญ: "Live Now" vs "Scale Plan" (ห้ามพูดปนกัน!)
-| ชั้นระบบ | ทำงานจริงแล้ววันนี้ (`ecofleetai.vercel.app`) | อยู่ในแผน Scale Plan (1–3 เดือนหลังแข่ง) |
+| ชั้นระบบ | ทำงานจริงแล้ววันนี้ (`fleetpulso.vercel.app`) | อยู่ในแผน Scale Plan (1–3 เดือนหลังแข่ง) |
 | :--- | :--- | :--- |
 | **Stage 1: Gatekeeper** | **Rule-Based Fuel Audit 5 กฎตายตัว** (ไมล์ถอยหลัง, ระยะ 0 กม., เติมเกินความจุถัง, ราคานอกช่วง 24–48 บ., กม./ลิตรตก >22%) + สวิตช์กันโกงถ่ายสด+GPS + ไกด์มุมกล้อง/วัดแสง + PDPA 90 วัน | เพิ่ม **`gemini-3.5-flash-lite`** ทำ OCR อ่านใบเสร็จและเลขไมล์อัตโนมัติ (`~0.04 บ./ครั้ง`) |
 | **Stage 2: Core AI** | **`gemini-4-hydrogen`** ผ่าน Backend Proxy `/api/analyze` (ซ่อน API Key บน Vercel + บีบอัดสื่อด้วย `mediaCompressor.ts`) ส่งออก Structured JSON + คำนวณ CO₂ ในโค้ด (`2.70 kg/L`) + Traffic Light `0–20% / 21–29% / ≥30%` | เชื่อม **Google Maps Platform** เทียบพิกัดปั๊ม + แจ้งเตือนเขต Low Emission Zone (LEZ) |

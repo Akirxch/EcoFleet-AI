@@ -373,10 +373,10 @@ export function DriverUploadTab({
               role="radio"
               aria-checked={isCustomMode}
               onClick={() => handleSelectPreset(CUSTOM_PRESET_ID)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm transition-colors ${
                 isCustomMode
-                  ? 'bg-[var(--color-accent)] text-white shadow-xs'
-                  : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  ? 'bg-[#0F6E4F] font-semibold text-white ring-1 ring-[#0B563D] shadow-xs'
+                  : 'font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]'
               }`}
             >
               <PenLine className="h-3.5 w-3.5" />
@@ -421,7 +421,7 @@ export function DriverUploadTab({
                       }
                       className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         (billInput.vehicle_category ?? 'PERSONAL_CAR') === 'PERSONAL_CAR'
-                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          ? 'bg-[#0F6E4F] text-white shadow-xs'
                           : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
                       }`}
                     >
@@ -434,7 +434,7 @@ export function DriverUploadTab({
                       }
                       className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         billInput.vehicle_category === 'COMMERCIAL_FLEET'
-                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          ? 'bg-[#0F6E4F] text-white shadow-xs'
                           : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
                       }`}
                     >
@@ -453,7 +453,7 @@ export function DriverUploadTab({
                       onClick={() => setBillInput({ ...billInput, fuel_type: 'GASOLINE' })}
                       className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         (billInput.fuel_type ?? 'GASOLINE') === 'GASOLINE'
-                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          ? 'bg-[#0F6E4F] text-white shadow-xs'
                           : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
                       }`}
                     >
@@ -464,7 +464,7 @@ export function DriverUploadTab({
                       onClick={() => setBillInput({ ...billInput, fuel_type: 'DIESEL' })}
                       className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         billInput.fuel_type === 'DIESEL'
-                          ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                          ? 'bg-[#0F6E4F] text-white shadow-xs'
                           : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
                       }`}
                     >
