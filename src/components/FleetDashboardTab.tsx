@@ -61,6 +61,7 @@ export function FleetDashboardTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   const vehicles = useMemo(() => getVehicleSummaries(claims), [claims]);
   const kpis = useMemo(() => getFleetKpis(vehicles, claims), [vehicles, claims]);
@@ -151,7 +152,17 @@ export function FleetDashboardTab({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => openMonthlyFleetReport(vehicles, claims, kpis)}
+            onClick={() => {
+              const result = openMonthlyFleetReport(vehicles, claims, kpis);
+              if (result === 'downloaded') {
+                setReportNotice(
+                  'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป — ระบบดาวน์โหลดไฟล์รายงาน HTML ให้แล้ว สามารถเปิดไฟล์แล้วกดพิมพ์/บันทึกเป็น PDF ได้ทันที',
+                );
+                window.setTimeout(() => setReportNotice(null), 9000);
+              } else {
+                setReportNotice(null);
+              }
+            }}
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--color-ink)] shadow-xs transition-colors hover:bg-[var(--color-surface-subtle)]"
           >
             <FileText className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
@@ -169,6 +180,22 @@ export function FleetDashboardTab({
           </a>
         </div>
       </div>
+
+      {reportNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-lg border border-[#A6D8BF] bg-[#E6F4EE] px-4 py-2.5 text-sm text-[#0B4F38]"
+        >
+          <span>{reportNotice}</span>
+          <button
+            type="button"
+            onClick={() => setReportNotice(null)}
+            className="shrink-0 font-semibold text-[#0F6E4F] hover:underline"
+          >
+            ปิด
+          </button>
+        </div>
+      )}
 
       {/* 4 KPI Summary Strip */}
       <section

@@ -9,20 +9,18 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+export type MonthlyReportOpenResult = 'opened' | 'downloaded';
+
 /**
  * Generates and opens a printable Monthly Fleet Health & ESG Scope 3 report window
  * that fleet managers can immediately save as PDF or share with enterprise buyers.
+ * Falls back to downloading a standalone HTML file if the browser blocks popups.
  */
 export function openMonthlyFleetReport(
   vehicles: VehicleSummary[],
   claims: FleetClaimRecord[],
   kpis: FleetKpis,
-): boolean {
-  const reportWindow = window.open('', '_blank', 'width=1024,height=840');
-  if (!reportWindow) {
-    return false;
-  }
-
+): MonthlyReportOpenResult {
   const now = new Date();
   const generatedLabel = now.toLocaleString('th-TH', {
     year: 'numeric',
@@ -304,8 +302,23 @@ export function openMonthlyFleetReport(
 </body>
 </html>`;
 
-  reportWindow.document.open();
-  reportWindow.document.write(html);
-  reportWindow.document.close();
-  return true;
+  const reportWindow = window.open('', '_blank', 'width=1024,height=840');
+  if (reportWindow) {
+    reportWindow.document.open();
+    reportWindow.document.write(html);
+    reportWindow.document.close();
+    return 'opened';
+  }
+
+  // Popup blocked fallback: download standalone printable HTML report
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = `FleetPulso_Monthly_ESG_Report_${now.toISOString().slice(0, 10)}.html`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+  return 'downloaded';
 }
