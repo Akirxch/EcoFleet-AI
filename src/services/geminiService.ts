@@ -98,22 +98,30 @@ function normalizeEngineStatus(_value: unknown, opacity: number): EngineStatus {
   return 'NORMAL';
 }
 
-function normalizeIntoxicationRisk(value: unknown): IntoxicationRisk {
-  if (value === 'LOW' || value === 'MEDIUM' || value === 'HIGH') return value;
-  return 'LOW';
+function normalizeIntoxicationRisk(value: unknown, speechClarity: number): IntoxicationRisk {
+  const normalized = String(value ?? '').trim().toUpperCase();
+  let risk: IntoxicationRisk = 'LOW';
+  if (normalized.includes('HIGH') || normalized.includes('สูง')) risk = 'HIGH';
+  else if (normalized.includes('MED') || normalized.includes('MOD') || normalized.includes('กลาง')) risk = 'MEDIUM';
+
+  // Deterministic clarity guardrail so slurred/unclear speech cannot slip through as LOW
+  if (speechClarity < 60) return 'HIGH';
+  if (speechClarity < 78 && risk === 'LOW') return 'MEDIUM';
+  return risk;
 }
 
 function normalizeFatigueIndicator(value: unknown): FatigueIndicator {
-  if (value === 'NORMAL' || value === 'MODERATE' || value === 'HIGH') return value;
+  const normalized = String(value ?? '').trim().toUpperCase();
+  if (normalized.includes('HIGH') || normalized.includes('สูง')) return 'HIGH';
+  if (normalized.includes('MOD') || normalized.includes('MED') || normalized.includes('กลาง')) return 'MODERATE';
   return 'NORMAL';
 }
 
 function normalizeDriverStatus(
-  value: unknown,
+  _value: unknown,
   risk: IntoxicationRisk,
   fatigue: FatigueIndicator,
 ): DriverStatus {
-  if (value === 'PASS' || value === 'REVIEW_REQUIRED' || value === 'FAIL') return value;
   if (risk === 'HIGH' || fatigue === 'HIGH') return 'FAIL';
   if (risk === 'MEDIUM' || fatigue === 'MODERATE') return 'REVIEW_REQUIRED';
   return 'PASS';
@@ -124,18 +132,21 @@ function normalizeApproval(
   engineStatus: EngineStatus,
   driverStatus: DriverStatus,
 ): FuelClaimApproval {
-  if (
-    value === 'APPROVED' ||
-    value === 'APPROVED_WITH_MAINTENANCE_ALERT' ||
-    value === 'HOLD_FOR_SAFETY_REVIEW' ||
-    value === 'REJECTED'
-  ) {
-    return value;
+  if (driverStatus === 'FAIL' || engineStatus === 'CRITICAL') {
+    const normalized = String(value ?? '').trim().toUpperCase();
+    return normalized === 'REJECTED' ? 'REJECTED' : 'HOLD_FOR_SAFETY_REVIEW';
   }
-  if (driverStatus === 'FAIL') return 'HOLD_FOR_SAFETY_REVIEW';
-  if (engineStatus === 'CRITICAL') return 'HOLD_FOR_SAFETY_REVIEW';
   if (engineStatus === 'WARNING' || driverStatus === 'REVIEW_REQUIRED') {
     return 'APPROVED_WITH_MAINTENANCE_ALERT';
+  }
+  const normalized = String(value ?? '').trim().toUpperCase();
+  if (
+    normalized === 'APPROVED' ||
+    normalized === 'APPROVED_WITH_MAINTENANCE_ALERT' ||
+    normalized === 'HOLD_FOR_SAFETY_REVIEW' ||
+    normalized === 'REJECTED'
+  ) {
+    return normalized;
   }
   return 'APPROVED';
 }
@@ -287,8 +298,15 @@ export async function analyzeWithGemini({
 ข้อกำหนดการประเมิน:
 1. ประเมินค่าความทึบแสงควันดำ (smoke_opacity_percent 0-100): 0-20% จัดเป็น NORMAL (สีเขียว ผ่านเกณฑ์ใหม่ ตรอ. ≤ 20%), 21-29% จัดเป็น WARNING (สีเหลือง เกินเกณฑ์ใหม่ >20% เตือนซ่อมภายใน 7 วันก่อนถึงเพดานวิกฤต), >= 30% จัดเป็น CRITICAL (สีแดง วิกฤต เสี่ยงถูกปรับ 5,000 บ. และพ่นห้ามใช้)
 2. คำนวณ estimated_fuel_waste_thb_per_month (บาท/เดือน ที่ราคาน้ำมัน${fuelTypeLabel}ราว ${fuelPricePerLiter} บาท/ลิตร) และ potential_co2_reduction_kg_per_month (กก. CO2/เดือน ที่ ${tgoFactor} กก. CO2/ลิตร ตามค่ามาตรฐาน อบก. / TGO) หากเครื่องยนต์เผาไหม้ไม่สมบูรณ์ให้ประเมินมูลค่าสูญเสียและความประหยัดที่เป็นไปได้ หากปกติให้เป็น 0 หรือต่ำมาก
-3. ประเมิน speech_clarity_score (0-100), intoxication_risk (LOW/MEDIUM/HIGH), fatigue_indicator (NORMAL/MODERATE/HIGH), และ driver_status (PASS/REVIEW_REQUIRED/FAIL) จากหลักฐานที่ 2
-4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED
+3. ประเมินหลักฐานที่ 2 (ความพร้อมและอาการมึนเมาของผู้ขับขี่) ตามเกณฑ์คงที่:
+   - เทียบเสียงพูดกับประโยคยืนยันตัวตน ("${verificationPhrase}"): ดูความชัดของพยางค์ จังหวะการพูด ลิ้นพัน/เสียงยาน การลากเสียง หรือพูดตก/สลับคำ
+   - ดูภาพใบหน้าและท่าทาง: ตาปรือ ตาแดง ลืมตาไม่ขึ้น ศีรษะโงนเงน ยิ้ม/หัวเราะไม่สอดคล้อง หรือไม่สามารถมองกล้องได้นิ่ง
+   - เกณฑ์ให้คะแนน speech_clarity_score (0-100):
+     * 78-100: พูดชัดครบทุกคำ จังหวะปกติ -> intoxication_risk="LOW", driver_status="PASS"
+     * 60-77: พูดไม่ชัดบางคำ เสียงเริ่มยาน หรือตกคำสำคัญ -> intoxication_risk="MEDIUM", driver_status="REVIEW_REQUIRED"
+     * 0-59: ลิ้นพันชัด เสียงยานมาก พูดไม่เป็นประโยค หรือมีอาการเมา/โงนเงนชัดเจน -> intoxication_risk="HIGH", driver_status="FAIL"
+   - หากมีสัญญาณเสี่ยงมึนเมาหรือแสดงอาการเมาแม้แต่ข้อเดียวชัดเจน ให้จัดเป็น MEDIUM หรือ HIGH ทันที (ห้ามประเมินเป็น LOW)
+4. สรุป fuel_claim_approval เป็น APPROVED, APPROVED_WITH_MAINTENANCE_ALERT, HOLD_FOR_SAFETY_REVIEW หรือ REJECTED (หาก driver_status เป็น FAIL หรือ smoke_opacity_percent >= 30 ต้องเป็น HOLD_FOR_SAFETY_REVIEW หรือ REJECTED)
 5. เขียนคำอธิบายใน suspected_issue, recommended_action และ notes เป็นภาษาไทยที่กระชับ ชัดเจน เชิงวิศวกรรมและความปลอดภัย`;
 
   let rawText = '';
@@ -350,6 +368,7 @@ export async function analyzeWithGemini({
         },
       ],
       config: {
+        temperature: 0,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -362,7 +381,7 @@ export async function analyzeWithGemini({
               type: Type.OBJECT,
               properties: {
                 smoke_opacity_percent: { type: Type.NUMBER },
-                engine_status: { type: Type.STRING },
+                engine_status: { type: Type.STRING, enum: ['NORMAL', 'WARNING', 'CRITICAL'] },
                 suspected_issue: { type: Type.STRING },
                 estimated_fuel_waste_thb_per_month: { type: Type.NUMBER },
                 potential_co2_reduction_kg_per_month: { type: Type.NUMBER },
@@ -381,9 +400,9 @@ export async function analyzeWithGemini({
               type: Type.OBJECT,
               properties: {
                 speech_clarity_score: { type: Type.NUMBER },
-                intoxication_risk: { type: Type.STRING },
-                fatigue_indicator: { type: Type.STRING },
-                driver_status: { type: Type.STRING },
+                intoxication_risk: { type: Type.STRING, enum: ['LOW', 'MEDIUM', 'HIGH'] },
+                fatigue_indicator: { type: Type.STRING, enum: ['NORMAL', 'MODERATE', 'HIGH'] },
+                driver_status: { type: Type.STRING, enum: ['PASS', 'REVIEW_REQUIRED', 'FAIL'] },
                 notes: { type: Type.STRING },
               },
               required: [
@@ -394,7 +413,15 @@ export async function analyzeWithGemini({
                 'notes',
               ],
             },
-            fuel_claim_approval: { type: Type.STRING },
+            fuel_claim_approval: {
+              type: Type.STRING,
+              enum: [
+                'APPROVED',
+                'APPROVED_WITH_MAINTENANCE_ALERT',
+                'HOLD_FOR_SAFETY_REVIEW',
+                'REJECTED',
+              ],
+            },
           },
           required: [
             'claim_id',
@@ -427,14 +454,14 @@ export async function analyzeWithGemini({
 
   const smokeOpacity = Math.round(clamp(Number(va.smoke_opacity_percent ?? 0), 0, 100));
   const engineStatus = normalizeEngineStatus(va.engine_status, smokeOpacity);
-  const intoxicationRisk = normalizeIntoxicationRisk(dsa.intoxication_risk);
+  const speechClarity = Math.round(clamp(Number(dsa.speech_clarity_score ?? 85), 0, 100));
+  const intoxicationRisk = normalizeIntoxicationRisk(dsa.intoxication_risk, speechClarity);
   const fatigueIndicator = normalizeFatigueIndicator(dsa.fatigue_indicator);
   const driverStatus = normalizeDriverStatus(
     dsa.driver_status,
     intoxicationRisk,
     fatigueIndicator,
   );
-  const speechClarity = Math.round(clamp(Number(dsa.speech_clarity_score ?? 85), 0, 100));
 
   const estimatedFuelWasteThb = Math.max(
     0,
