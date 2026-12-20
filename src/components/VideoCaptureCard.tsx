@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Square,
   Sun,
+  Timer,
   Trash2,
   Upload,
   Video,
@@ -38,15 +39,41 @@ interface VideoCaptureCardProps {
   facingMode?: 'user' | 'environment';
 }
 
-type CameraPhase = 'idle' | 'opening' | 'recording';
+type CameraPhase = 'idle' | 'opening' | 'countdown' | 'recording';
 type LightingStatus = 'checking' | 'good' | 'dark' | 'bright';
 
 const RECORD_DURATION_SECONDS = 6;
+const COUNTDOWN_OPTIONS = [0, 3, 5, 10] as const;
 const FIRST_FRAME_TIMEOUT_MS = 1200;
 const RECORDER_TIMESLICE_MS = 250;
 const LIVE_VIDEO_BITRATE_BPS = 650_000;
 const ENGINE_AUDIO_BITRATE_BPS = 96_000;
 const SPEECH_AUDIO_BITRATE_BPS = 64_000;
+
+function playCountdownBeep(isStartTone = false): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = isStartTone ? 1174 : 784;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    const duration = isStartTone ? 0.22 : 0.1;
+    osc.stop(ctx.currentTime + duration);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, Math.ceil(duration * 1000) + 120);
+  } catch {
+    // Ignore audio beep failures (autoplay policies or unsupported devices)
+  }
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) {
@@ -258,6 +285,10 @@ export function VideoCaptureCard({
   const [isPreviewReady, setIsPreviewReady] = useState(false);
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [countdownDelay, setCountdownDelay] = useState<number>(
+    audioMode === 'engine' ? 5 : 0,
+  );
+  const [countdownLeft, setCountdownLeft] = useState(0);
   const [recordError, setRecordError] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(true);
   const [lightingStatus, setLightingStatus] = useState<LightingStatus>('checking');
@@ -472,8 +503,109 @@ export function VideoCaptureCard({
       setCameraPhase('idle');
       setIsPreviewReady(false);
       setNeedsPlayTap(false);
+      setCountdownLeft(0);
     }
   }, [releaseMedia]);
+
+  const beginMediaRecorder = useCallback(() => {
+    const stream = streamRef.current;
+    if (!mountedRef.current || abortOpeningRef.current || !stream || recorderRef.current) return;
+
+    playCountdownBeep(true);
+    startAudioMeter(stream);
+
+    const chunks: BlobPart[] = [];
+    const preferredMime = pickSupportedMimeType();
+    const recorderOptions: MediaRecorderOptions = {
+      videoBitsPerSecond: LIVE_VIDEO_BITRATE_BPS,
+      audioBitsPerSecond:
+        audioMode === 'engine' ? ENGINE_AUDIO_BITRATE_BPS : SPEECH_AUDIO_BITRATE_BPS,
+      ...(preferredMime ? { mimeType: preferredMime } : {}),
+    };
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, recorderOptions);
+    } catch {
+      recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+    }
+    recorderRef.current = recorder;
+
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) {
+        chunks.push(event.data);
+      }
+    };
+
+    recorder.onstop = () => {
+      const outputType = recorder.mimeType || preferredMime || 'video/webm';
+      const ext = outputType.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(chunks, { type: outputType });
+      const proofSnapshot: CaptureProof = {
+        source: 'live',
+        capturedAtLabel: formatThaiTimestamp(new Date()),
+        gpsLabel: gpsLabelRef.current,
+        audioMode,
+      };
+      releaseMedia();
+
+      if (!mountedRef.current) return;
+      setCameraPhase('idle');
+      setIsPreviewReady(false);
+      setNeedsPlayTap(false);
+      setCountdownLeft(0);
+
+      if (blob.size > 0) {
+        const recordedFile = new File(
+          [blob],
+          `recorded_${facingMode}_${Date.now()}.${ext}`,
+          { type: outputType },
+        );
+        setCaptureProof(proofSnapshot);
+        onFileChange(recordedFile);
+      } else {
+        setRecordError('ไม่สามารถบันทึกข้อมูลวิดีโอได้ กรุณาลองใหม่อีกครั้ง');
+      }
+    };
+
+    setRecordSeconds(0);
+    setCountdownLeft(0);
+    setCameraPhase('recording');
+    recorder.start(RECORDER_TIMESLICE_MS);
+
+    // Re-kick <video>.play() after recorder.start() for Safari/WebKit & mobile browsers
+    window.setTimeout(() => {
+      if (!mountedRef.current || !streamRef.current || !liveVideoRef.current) return;
+      const el = liveVideoRef.current;
+      if (el.srcObject !== streamRef.current) {
+        configureAndAttachVideo(el, streamRef.current);
+      }
+      if (el.paused) {
+        void ensureVideoPlaying(el).then((status) => {
+          if (mountedRef.current && status === 'blocked') {
+            setNeedsPlayTap(true);
+          }
+        });
+      }
+      if (el.videoWidth > 0 && el.readyState >= 2) {
+        setIsPreviewReady(true);
+      }
+    }, 200);
+  }, [audioMode, facingMode, onFileChange, releaseMedia, startAudioMeter]);
+
+  useEffect(() => {
+    if (cameraPhase !== 'countdown') return;
+    if (countdownLeft <= 0) {
+      beginMediaRecorder();
+      return;
+    }
+    playCountdownBeep(false);
+    const timer = window.setTimeout(() => {
+      setCountdownLeft((prev) => prev - 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cameraPhase, countdownLeft, beginMediaRecorder]);
 
   useEffect(() => {
     if (cameraPhase !== 'recording') return;
@@ -597,84 +729,12 @@ export function VideoCaptureCard({
         return;
       }
 
-      startAudioMeter(stream);
-
-      const chunks: BlobPart[] = [];
-      const preferredMime = pickSupportedMimeType();
-      const recorderOptions: MediaRecorderOptions = {
-        videoBitsPerSecond: LIVE_VIDEO_BITRATE_BPS,
-        audioBitsPerSecond:
-          audioMode === 'engine' ? ENGINE_AUDIO_BITRATE_BPS : SPEECH_AUDIO_BITRATE_BPS,
-        ...(preferredMime ? { mimeType: preferredMime } : {}),
-      };
-      let recorder: MediaRecorder;
-      try {
-        recorder = new MediaRecorder(stream, recorderOptions);
-      } catch {
-        recorder = preferredMime
-          ? new MediaRecorder(stream, { mimeType: preferredMime })
-          : new MediaRecorder(stream);
+      if (countdownDelay > 0) {
+        setCountdownLeft(countdownDelay);
+        setCameraPhase('countdown');
+      } else {
+        beginMediaRecorder();
       }
-      recorderRef.current = recorder;
-
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          chunks.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const outputType = recorder.mimeType || preferredMime || 'video/webm';
-        const ext = outputType.includes('mp4') ? 'mp4' : 'webm';
-        const blob = new Blob(chunks, { type: outputType });
-        const proofSnapshot: CaptureProof = {
-          source: 'live',
-          capturedAtLabel: formatThaiTimestamp(new Date()),
-          gpsLabel: gpsLabelRef.current,
-          audioMode,
-        };
-        releaseMedia();
-
-        if (!mountedRef.current) return;
-        setCameraPhase('idle');
-        setIsPreviewReady(false);
-        setNeedsPlayTap(false);
-
-        if (blob.size > 0) {
-          const recordedFile = new File(
-            [blob],
-            `recorded_${facingMode}_${Date.now()}.${ext}`,
-            { type: outputType },
-          );
-          setCaptureProof(proofSnapshot);
-          onFileChange(recordedFile);
-        } else {
-          setRecordError('ไม่สามารถบันทึกข้อมูลวิดีโอได้ กรุณาลองใหม่อีกครั้ง');
-        }
-      };
-
-      setRecordSeconds(0);
-      setCameraPhase('recording');
-      recorder.start(RECORDER_TIMESLICE_MS);
-
-      // Re-kick <video>.play() after recorder.start() for Safari/WebKit & mobile browsers
-      window.setTimeout(() => {
-        if (!mountedRef.current || !streamRef.current || !liveVideoRef.current) return;
-        const el = liveVideoRef.current;
-        if (el.srcObject !== streamRef.current) {
-          configureAndAttachVideo(el, streamRef.current);
-        }
-        if (el.paused) {
-          void ensureVideoPlaying(el).then((status) => {
-            if (mountedRef.current && status === 'blocked') {
-              setNeedsPlayTap(true);
-            }
-          });
-        }
-        if (el.videoWidth > 0 && el.readyState >= 2) {
-          setIsPreviewReady(true);
-        }
-      }, 200);
     } catch {
       releaseMedia();
       if (mountedRef.current) {
@@ -820,6 +880,19 @@ export function VideoCaptureCard({
               </div>
             )}
 
+            {cameraPhase === 'countdown' && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-white">
+                <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-white/85 bg-[#0F6E4F]/85 text-6xl font-bold tabular-nums shadow-lg">
+                  {countdownLeft}
+                </div>
+                <span className="mt-3 rounded-full bg-black/65 px-3 py-1 text-sm font-medium">
+                  {audioMode === 'engine'
+                    ? `วางมือถือแล้วเตรียมเร่งเครื่องใน ${countdownLeft} วินาที...`
+                    : `เตรียมพูดยืนยันตัวตนใน ${countdownLeft} วินาที...`}
+                </span>
+              </div>
+            )}
+
             {needsPlayTap && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/60">
                 <button
@@ -848,7 +921,9 @@ export function VideoCaptureCard({
               <span className="tabular-nums">
                 {cameraPhase === 'opening'
                   ? 'กำลังเตรียมกล้องและไมโครโฟน...'
-                  : `กำลังบันทึกวิดีโอ ${recordSeconds} / ${RECORD_DURATION_SECONDS} วินาที`}
+                  : cameraPhase === 'countdown'
+                    ? `นับถอยหลังเริ่มถ่าย ${countdownLeft} วินาที`
+                    : `กำลังบันทึกวิดีโอ ${recordSeconds} / ${RECORD_DURATION_SECONDS} วินาที`}
               </span>
               {cameraPhase === 'recording' && (
                 <div
@@ -866,14 +941,30 @@ export function VideoCaptureCard({
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={stopRecording}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#B42318] px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-[#911C13]"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-              <span>{cameraPhase === 'opening' ? 'ยกเลิก' : 'หยุดบันทึก'}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {cameraPhase === 'countdown' && (
+                <button
+                  type="button"
+                  onClick={beginMediaRecorder}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>เริ่มทันที</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#B42318] px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-[#911C13]"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                <span>
+                  {cameraPhase === 'opening' || cameraPhase === 'countdown'
+                    ? 'ยกเลิก'
+                    : 'หยุดบันทึก'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -965,6 +1056,32 @@ export function VideoCaptureCard({
                   ไฟล์ตัวอย่างพร้อมใช้เมื่อกดทดสอบจำลอง: {sampleLabel}
                 </p>
               )
+            )}
+            {allowLiveRecord && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                <span className="inline-flex items-center gap-1 font-medium text-[var(--color-muted)]">
+                  <Timer className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                  <span>นับถอยหลังก่อนถ่าย:</span>
+                </span>
+                {COUNTDOWN_OPTIONS.map((sec) => {
+                  const selected = countdownDelay === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setCountdownDelay(sec)}
+                      className={`rounded-full border px-2.5 py-0.5 font-medium transition-colors ${
+                        selected
+                          ? 'border-[var(--color-accent)] bg-[#E6F4EE] text-[#0F6E4F]'
+                          : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                      }`}
+                    >
+                      {sec === 0 ? 'ถ่ายทันที' : `${sec} วิ`}
+                    </button>
+                  );
+                })}
+              </div>
             )}
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               {!strictLiveOnly && (
