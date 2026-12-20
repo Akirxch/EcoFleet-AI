@@ -168,6 +168,7 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
         },
       ],
       config: {
+        temperature: 0,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -180,7 +181,7 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
               type: Type.OBJECT,
               properties: {
                 smoke_opacity_percent: { type: Type.NUMBER },
-                engine_status: { type: Type.STRING },
+                engine_status: { type: Type.STRING, enum: ['NORMAL', 'WARNING', 'CRITICAL'] },
                 suspected_issue: { type: Type.STRING },
                 estimated_fuel_waste_thb_per_month: { type: Type.NUMBER },
                 potential_co2_reduction_kg_per_month: { type: Type.NUMBER },
@@ -199,9 +200,9 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
               type: Type.OBJECT,
               properties: {
                 speech_clarity_score: { type: Type.NUMBER },
-                intoxication_risk: { type: Type.STRING },
-                fatigue_indicator: { type: Type.STRING },
-                driver_status: { type: Type.STRING },
+                intoxication_risk: { type: Type.STRING, enum: ['LOW', 'MEDIUM', 'HIGH'] },
+                fatigue_indicator: { type: Type.STRING, enum: ['NORMAL', 'MODERATE', 'HIGH'] },
+                driver_status: { type: Type.STRING, enum: ['PASS', 'REVIEW_REQUIRED', 'FAIL'] },
                 notes: { type: Type.STRING },
               },
               required: [
@@ -212,7 +213,15 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
                 'notes',
               ],
             },
-            fuel_claim_approval: { type: Type.STRING },
+            fuel_claim_approval: {
+              type: Type.STRING,
+              enum: [
+                'APPROVED',
+                'APPROVED_WITH_MAINTENANCE_ALERT',
+                'HOLD_FOR_SAFETY_REVIEW',
+                'REJECTED',
+              ],
+            },
           },
           required: [
             'claim_id',
